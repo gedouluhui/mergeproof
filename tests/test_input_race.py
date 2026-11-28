@@ -145,7 +145,7 @@ class InputRaceTests(unittest.TestCase):
         self.assertNotIn('snapshot', {finding['rule'] for finding in report['findings']})
 
     @unittest.skipIf(os.name == 'nt', 'Windows denies replacing an open snapshot; descriptor retention is checked on POSIX')
-    def test_snapshot_replace_then_restore_cannot_change_tensor_reads(self):
+    def test_snapshot_replace_then_restore_fails_closed(self):
         io_module = importlib.import_module('mergeproof.io')
         verify_module = importlib.import_module('mergeproof.verify')
         original = verify_module.header
@@ -170,9 +170,8 @@ class InputRaceTests(unittest.TestCase):
         with mock.patch.object(verify_module, 'header', side_effect=replace_before_header):
             report = verify(*self.paths, self.spec)
         self.assertEqual(replaced, [True])
-        self.assertEqual(report['status'], 'PASS')
-        expected = __import__('hashlib').sha256(self.paths[2].read_bytes()).hexdigest()
-        self.assertEqual(report['inputs']['merged']['sha256'], expected)
+        self.assertNotEqual(report['status'], 'PASS')
+        self.assertIn('snapshot', {finding['rule'] for finding in report['findings']})
 
     def test_same_physical_input_is_captured_once_for_all_aliases(self):
         io_module = importlib.import_module('mergeproof.io')
