@@ -7,12 +7,14 @@ produce a false PASS. The compensated float reference is reported only as a
 diagnostic and never decides a status.
 """
 from contextlib import ExitStack
+import math
 from pathlib import Path
 
 import numpy as np
 from safetensors import safe_open
 
-from .io import compare_raw, digest, header
+from .budget import Budget, BudgetExceeded, DEFAULTS
+from .io import SnapshotError, compare_raw, digest, header, snapshot_inputs
 from .manifest import Unsupported, finite_number, load_manifest
 from .numerics import (MATCH, MISMATCH, UNKNOWN, comparison_bounds, dot_interval,
                        exact_compare)
@@ -53,7 +55,11 @@ def _consider(worst, witness, value, coordinate):
 
 
 def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1e-5,
-           max_exact_terms=100000, max_working_bytes=67108864):
+           max_exact_terms=100000, max_working_bytes=67108864,
+           max_total_bytes=DEFAULTS['max_total_bytes'],
+           max_total_elements=DEFAULTS['max_total_elements'],
+           max_total_read_bytes=DEFAULTS['max_total_read_bytes'],
+           max_seconds=DEFAULTS['max_seconds']):
     report = {'schema_version': 1, 'tool': 'mergeproof', 'version': '0.2.0',
               'status': 'ERROR', 'inputs': {}, 'config': {}, 'targets': [], 'findings': [],
               'summary': {'targets_checked': 0, 'non_targets_checked': 0, 'exact_terms_used': 0,
@@ -64,7 +70,10 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
     def finding(rule, tensor, detail):
         report['findings'].append({'rule': rule, 'tensor': tensor, 'detail': detail})
 
+    snapshot_stack = ExitStack()
     try:
+        budget = Budget(max_total_bytes=max_total_bytes, max_total_elements=max_total_elements,
+                        max_total_read_bytes=max_total_read_bytes, max_seconds=max_seconds)
         for name, value in [('block_size', block_size), ('max_working_bytes', max_working_bytes)]:
             if type(value) is not int or value <= 0:
                 raise ValueError(name + ' must be a positive integer')
@@ -77,25 +86,61 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
         rtol = finite_number(rtol, 'rtol')
         report['config'] = dict(block_size=block_size, atol=atol, rtol=rtol,
                                 max_working_bytes=max_working_bytes,
-                                max_exact_terms=max_exact_terms,
+                                max_exact_terms=max_exact_terms, **budget.limits,
                                 comparison='certified enclosure of abs((merged-base)-delta) <= atol+rtol*abs(delta)',
                                 certification='outward-rounded binary64 intervals; exact rational fallback in row-major order under one shared term budget',
                                 diagnostic='rank-ordered Neumaier float64 residual for interval-certified elements; never decides a status',
                                 io_chunk_bytes=io_chunk,
                                 reduction='rank-ordered Neumaier compensated float64',
-                                memory_scope='estimated tile arrays and bounded streaming buffers; excludes metadata, interpreter/library overhead and OS page cache')
-        spec = load_manifest(manifest)
-        paths = dict(base=base, adapter=adapter, merged=merged, manifest=manifest)
+                                read_accounting='logical bytes: snapshot copy, stability rehash, manifest/header/snapshot validation, plus conservative scheduled tensor panels and raw comparisons; excludes OS readahead/page cache',
+                                snapshot='private temporary copies from open descriptors; source metadata and source/source-after/snapshot SHA-256 must agree',
+                                memory_scope='estimated tile arrays and bounded streaming buffers; excludes metadata, interpreter/library overhead, snapshot disk usage and OS page cache')
+        original_paths = dict(base=base, adapter=adapter, merged=merged, manifest=manifest)
+        total_bytes = 0
+        for label, path in original_paths.items():
+            stat = Path(path).stat()
+            if not Path(path).is_file():
+                raise ValueError('input is not a regular file: ' + label)
+            total_bytes += stat.st_size
+            if total_bytes > max_total_bytes:
+                raise BudgetExceeded('max_total_bytes exhausted')
+        report['config']['input_stat_bytes'] = total_bytes
+        snapshot_started = True
+        captured = snapshot_stack.enter_context(snapshot_inputs(original_paths, io_chunk, budget))
+        paths = captured
+        spec = load_manifest(paths['manifest'], budget)
         for label, path in paths.items():
-            report['inputs'][label] = {'name': Path(path).name, 'sha256': digest(path, io_chunk)}
-        bh, bs = header(base)
-        ah, _ = header(adapter)
-        mh, ms = header(merged)
+            report['inputs'][label] = {'name': Path(original_paths[label]).name,
+                                       'sha256': digest(path, io_chunk, budget)}
+        bh, bs = header(paths['base'], budget)
+        ah, _ = header(paths['adapter'], budget)
+        mh, ms = header(paths['merged'], budget)
+        total_elements = sum(math.prod(info['shape']) for inventory in (bh, ah, mh)
+                             for info in inventory.values())
+        if total_elements > max_total_elements:
+            raise BudgetExceeded('max_total_elements exhausted')
+        report['config']['tensor_elements_scheduled'] = total_elements
+        target_keys = {t['base'] for t in spec['targets']}
+        scheduled_reads = 0
+        for target in spec['targets']:
+            key = target['base']
+            if key not in bh:
+                raise ValueError('missing target tensor: ' + key)
+            rows, cols = bh[key]['shape']
+            rank = ah.get(target['a'], {}).get('shape', [0])[0]
+            scheduled_reads += 4 * (2 * rows * cols
+                                    + rank * cols * ((rows + block_size - 1) // block_size)
+                                    + rank * rows * ((cols + block_size - 1) // block_size))
+        for key in set(bh) - target_keys:
+            count = bh[key]['data_offsets'][1] - bh[key]['data_offsets'][0]
+            scheduled_reads += 2 * count
+        budget.reserve_reads(scheduled_reads)
+        report['config']['tensor_read_bytes_scheduled'] = scheduled_reads
         exact_terms_used = 0
         with ExitStack() as stack:
-            b = stack.enter_context(safe_open(str(base), framework='np'))
-            a = stack.enter_context(safe_open(str(adapter), framework='np'))
-            m = stack.enter_context(safe_open(str(merged), framework='np'))
+            b = stack.enter_context(safe_open(str(paths['base']), framework='np'))
+            a = stack.enter_context(safe_open(str(paths['adapter']), framework='np'))
+            m = stack.enter_context(safe_open(str(paths['merged']), framework='np'))
             if set(b.keys()) != set(m.keys()):
                 raise ValueError('base and merged tensor inventories differ')
             if set(bh) != set(b.keys()) or set(ah) != set(a.keys()) or set(mh) != set(m.keys()):
@@ -135,6 +180,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
                 pending = []
                 for i in range(0, rows, block_size):
                     for j in range(0, cols, block_size):
+                        budget.check_time()
                         ii, jj = slice(i, min(i + block_size, rows)), slice(j, min(j + block_size, cols))
                         bt = b.get_slice(key)[ii, jj].astype(np.float64)
                         mt = m.get_slice(key)[ii, jj].astype(np.float64)
@@ -192,6 +238,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
                         del bt, mt, at, lt, low, high, bounds
                 exact_target = 0
                 for i, j, a_column, b_row, base_value, merged_value in pending:
+                    budget.check_time()
                     outcome = exact_compare(base_value, merged_value, a_column, b_row,
                                             target['alpha'], rank, atol, rtol)
                     exact_terms_used += rank
@@ -244,18 +291,29 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
                 report['summary']['unresolved_elements'] += unresolved
                 report['summary']['nonfinite_elements'] += nonfinite
             for key in sorted(set(bh) - target_keys):
-                same, finite = compare_raw(base, merged, bh[key], mh[key], bs, ms, io_chunk)
+                same, finite = compare_raw(paths['base'], paths['merged'], bh[key], mh[key],
+                                           bs, ms, io_chunk)
                 report['summary']['non_targets_checked'] += 1
                 if not same:
                     finding('non_target_changed', key, 'Non-target tensor bytes are not identical.')
                 if not finite:
                     finding('nonfinite_tensor', key, 'A non-target tensor contains NaN or infinity.')
-        for label, path in paths.items():
-            if digest(path, io_chunk) != report['inputs'][label]['sha256']:
-                raise ValueError('input changed during verification')
+        budget.final_check()
+        # Exiting the lifecycle revalidates snapshot identity and bytes before
+        # any PASS can be returned, then removes the private directory.
+        snapshot_stack.close()
+        report['config']['logical_read_bytes'] = budget.read_bytes
         rules = {f['rule'] for f in report['findings']}
         report['status'] = ('FAIL' if rules - INDETERMINATE_RULES else
                             'INDETERMINATE' if rules else 'PASS')
+    except (BudgetExceeded, SnapshotError) as exc:
+        report['status'] = 'ERROR'
+        rule = 'total_budget' if isinstance(exc, BudgetExceeded) else 'snapshot'
+        finding(rule, '', str(exc))
+    except OSError as exc:
+        report['status'] = 'ERROR'
+        rule = 'snapshot' if locals().get('snapshot_started') else 'input_or_execution_error'
+        finding(rule, '', type(exc).__name__)
     except Unsupported as exc:
         report['status'] = 'UNSUPPORTED'
         finding('unsupported', '', str(exc))
@@ -264,4 +322,13 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
         # Do not leak arbitrary OS messages containing user paths.
         detail = str(exc) if type(exc) in (ValueError, FloatingPointError) else type(exc).__name__
         finding('input_or_execution_error', '', detail)
+    finally:
+        try:
+            snapshot_stack.close()
+        except Exception as exc:
+            report['status'] = 'ERROR'
+            report['config']['logical_read_bytes'] = getattr(locals().get('budget'), 'read_bytes', 0)
+            rule = 'total_budget' if isinstance(exc, BudgetExceeded) else 'snapshot'
+            detail = str(exc) if isinstance(exc, (BudgetExceeded, SnapshotError)) else type(exc).__name__
+            finding(rule, '', detail)
     return report

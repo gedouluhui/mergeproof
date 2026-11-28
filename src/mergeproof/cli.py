@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 
+from .budget import DEFAULTS
 from .io import atomic_write, validate_outputs
 from .report import to_html
 from .verify import verify
@@ -55,6 +56,9 @@ def main(argv=None):
     check.add_argument('--rtol', type=float, default=1e-5)
     check.add_argument('--max-exact-terms', type=int, default=100000)
     check.add_argument('--max-working-bytes', type=int, default=67108864)
+    for name in ('max_total_bytes', 'max_total_elements', 'max_total_read_bytes'):
+        check.add_argument('--' + name.replace('_', '-'), type=int, default=DEFAULTS[name])
+    check.add_argument('--max-seconds', type=float, default=DEFAULTS['max_seconds'])
     sub.add_parser('demo', help='generate and verify a tiny good/broken example').add_argument('--output', required=True)
     try:
         args = parser.parse_args(argv)
@@ -66,7 +70,11 @@ def main(argv=None):
         validate_outputs([args.json, args.html], inputs)
         report = verify(*inputs, block_size=args.block_size, atol=args.atol, rtol=args.rtol,
                         max_exact_terms=args.max_exact_terms,
-                        max_working_bytes=args.max_working_bytes)
+                        max_working_bytes=args.max_working_bytes,
+                        max_total_bytes=args.max_total_bytes,
+                        max_total_elements=args.max_total_elements,
+                        max_total_read_bytes=args.max_total_read_bytes,
+                        max_seconds=args.max_seconds)
         text = json.dumps(report, indent=2, ensure_ascii=True, allow_nan=False)
         if args.json:
             atomic_write(args.json, text + '\n')

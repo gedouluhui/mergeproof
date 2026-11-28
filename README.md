@@ -55,6 +55,8 @@ abs((merged - base) - (alpha/r) * (B @ A)) <= atol + rtol * abs((alpha/r) * (B @
 
 Each element is first enclosed with outward-rounded float64 intervals (`nextafter`); cancellation or a rounded subtraction cannot silently pass. Elements whose interval straddles the threshold are re-evaluated by an exact rational (`Fraction`) comparison in fixed row-major order under one shared budget, `--max-exact-terms` (default 100000 multiply-add terms; `0` disables the fallback). Budget exhaustion is `INDETERMINATE`, never `PASS`.
 
+Total work is bounded separately from tile memory. The CLI/API accept `--max-total-bytes` (default 8 GiB), `--max-total-elements` (2^31), `--max-total-read-bytes` (24 GiB) and `--max-seconds` (3600). Integer limits must be in `[1, 2^63-1]`; seconds must be finite in `(0, 86400]`. All four inputs, including the manifest, are stat-ed before hashing; oversized or sparse apparent files are refused before allocation. Tensor elements are summed across all three files before tensor reads, including logically shared tensors. Read accounting covers logical snapshot copies, stability rehashes, manifest/header/snapshot validation, conservatively scheduled tensor panels and raw comparisons. It does not measure OS readahead or page cache. Time is checked between bounded chunks/tiles and before final status. Exhaustion returns `ERROR` with a `total_budget` finding, never `PASS`. Limits and observed logical reads are recorded in report config.
+
 Default `atol=1e-6`, `rtol=1e-5`. The relative term scales with the **update**, not the base weight: a huge base must not conceal an absent update. This is a decision procedure for the declared policy, **not** a universal rounding-error bound for all merge backends. Ordinary FP32 rounding can exceed a strict update-relative policy; inspect the witness and choose a justified tolerance rather than blindly relaxing it.
 
 The Neumaier-compensated float64 rank reduction is retained only as a labeled **diagnostic** for the residual column. It never decides a status. Per-target reports also carry `elements_exact`, `elements_certified`, `elements_unresolved`, `exact_terms_used` and `baseline_exclusion`, so coverage is auditable without trusting the headline.
@@ -88,7 +90,7 @@ Then save each mapping as FP32 safetensors and write the manifest with `alpha` f
 
 - v0.2: **FP32, single-file safetensors, standard nonquantized Linear LoRA only**. No sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra trained modules or modified-base initialization semantics.
 - This checks an explicit equation. It does not establish which base was used in training, prove model behavior/quality or detect backdoors. `Proof` is a project name, not a formal-verification claim.
-- Inputs must stay unchanged during a run. Hashes are checked again at the end. This is not an adversarial concurrent-filesystem sandbox.
+- Inputs are captured through open file handles into a private temporary directory before parsing. Source and snapshot are hashed in bounded chunks; device/inode/size/mtime/ctime (where available) and a source stability rehash must agree. Later reads use only snapshot paths, which are identity/byte-validated again before a final status and cleaned on every exit. This prevents ordinary path replacement and modify-then-restore races from mixing verification inputs. It requires temporary disk space equal to the total input size and is lifecycle isolation, not protection against a privileged host mutating private temporary files.
 - `--block-size` tiles both matrix dimensions with fixed row-major traversal, so exact-fallback work does not depend on tile size. `--max-working-bytes` (minimum 4096) bounds the conservative estimate of tile and exact-buffer memory and sets streaming/hash buffer sizes. It does **not** cap process RSS, Python/library overhead, metadata or OS file cache. Header size is separately limited. The certified reference can be slower than BLAS; no throughput advantage is claimed.
 - Non-target bytes must match exactly, including signed-zero representations. Unsupported and incomplete work does not silently pass.
 - HTML/JSON may expose tensor names and filenames. Review before sharing.
@@ -104,11 +106,15 @@ python -m pip install .
 python -m unittest discover -s tests -v
 python -m pip install ".[peft]"
 python scripts/check_peft_integration.py   # required gate: missing deps exit nonzero
-python -m pip install build
-python -m build --wheel
+python -m pip install build==1.2.2.post1 setuptools==77.0.3 wheel==0.45.1
+python -m build --no-isolation --sdist --wheel
+python scripts/check_distribution.py --sdist dist/*.tar.gz --wheel dist/*.whl
+python -m venv .artifact-venv
+.artifact-venv/bin/python -m pip install dist/*.whl
+.artifact-venv/bin/python scripts/check_installed_artifact.py --workdir /tmp/mergeproof-installed
 ```
 
-Tests cover hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, CLI exit codes, safe outputs, HTML escaping and a genuine PEFT merge at ranks 1/4/8. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.
+Tests cover hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, cumulative byte/element/read/time budgets, real path replacement and modify-then-restore races, snapshot corruption/cleanup, CLI exit codes, safe outputs, HTML escaping, archive safety/source-byte contracts, installed imports/demo and a genuine PEFT merge at ranks 1/4/8. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.
 
 Bug reports are most useful with a **tiny self-generated** safetensors reproduction and manifest. Do not upload private model weights. AI-assisted implementation; review the code and contract rather than treating authorship or test counts as a correctness guarantee.
 
@@ -143,4 +149,4 @@ Evidence includes hand-computed matrices, incorrect scale, swapped same-shaped l
 Version 0.2.0 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
 
 ### Limitations
-Sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra modules, and modified-base semantics are unsupported. Hashes identify bytes but do not authenticate origin, and the checker is not an adversarial concurrent-filesystem sandbox.
+Sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra modules, and modified-base semantics are unsupported. Hashes identify bytes but do not authenticate origin. Snapshot isolation is not a defense against a privileged host and costs temporary disk equal to input size; cumulative budgets do not cap process RSS.
