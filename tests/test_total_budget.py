@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+import importlib
 import json
 import tempfile
 import unittest
@@ -8,6 +10,7 @@ import numpy as np
 from safetensors.numpy import save_file
 
 from mergeproof import verify
+from mergeproof.io import SnapshotError
 
 
 class TotalBudgetTests(unittest.TestCase):
@@ -57,12 +60,12 @@ class TotalBudgetTests(unittest.TestCase):
     def test_cumulative_elements_rejected_before_tensor_reads(self):
         self.write()
         # Every stored tensor counts, including tensors shared logically between
-        # files: 6 base + 2 adapter + 6 merged = 14 entries.
-        with mock.patch('safetensors.safe_open', side_effect=AssertionError('must not read tensors')) as opened:
+        # files: 6 base + 4 adapter + 6 merged = 16 elements.
+        with mock.patch('mergeproof.verify.SafetensorsReader', side_effect=AssertionError('must not read tensors')) as reader:
             report = verify(*self.paths, self.spec, max_total_elements=13)
         self.assertEqual(report['status'], 'ERROR')
         self.assertIn('total_budget', {f['rule'] for f in report['findings']})
-        opened.assert_not_called()
+        reader.assert_not_called()
 
     def test_read_budget_exhaustion_never_passes(self):
         self.write()
@@ -77,6 +80,56 @@ class TotalBudgetTests(unittest.TestCase):
         self.assertIn(report['status'], ('ERROR', 'INDETERMINATE'))
         self.assertIn('total_budget', {f['rule'] for f in report['findings']})
 
+    def test_actual_reserved_and_final_reads_cannot_pass_together(self):
+        self.write()
+        # Tensor work fits, but actual reads plus snapshot revalidation do not.
+        report = verify(*self.paths, self.spec, max_total_read_bytes=3800)
+        self.assertEqual(report['status'], 'ERROR')
+        self.assertIn('total_budget', {f['rule'] for f in report['findings']})
+        self.assertIn('logical_read_bytes', report['config'])
+        self.assertGreater(report['config']['logical_read_bytes'], 0)
+
+    def test_cleanup_time_exhaustion_is_error_and_preserves_original_finding(self):
+        self.write()
+        from mergeproof.budget import BudgetExceeded
+
+        original_cleanup = tempfile.TemporaryDirectory.cleanup
+
+        def cleanup_failure(self, *args, **kwargs):
+            original_cleanup(self, *args, **kwargs)
+            raise BudgetExceeded('max_seconds exhausted')
+
+        with mock.patch('mergeproof.io.tempfile.TemporaryDirectory.cleanup', new=cleanup_failure):
+            report = verify(*self.paths, self.spec)
+        self.assertEqual(report['status'], 'ERROR')
+        self.assertIn('total_budget', {f['rule'] for f in report['findings']})
+
+        original_close = __import__('mergeproof.io', fromlist=['_close_best_effort'])._close_best_effort
+
+        def close_failure(fds):
+            error = original_close(fds)
+            return OSError('cleanup failed')
+
+        with mock.patch('mergeproof.io._close_best_effort', side_effect=close_failure):
+            report = verify(*self.paths, self.spec)
+        self.assertEqual(report['status'], 'ERROR')
+        self.assertIn('logical_read_bytes', report['config'])
+
+    def test_cleanup_failure_does_not_mask_snapshot_exception(self):
+        self.write()
+        verify_module = importlib.import_module('mergeproof.verify')
+
+        @contextmanager
+        def broken(paths, chunk_bytes, budget, preflight=None):
+            raise SnapshotError('original snapshot failure')
+            yield
+
+        with mock.patch.object(verify_module, 'snapshot_inputs', side_effect=broken), \
+                mock.patch('mergeproof.io.tempfile.TemporaryDirectory.cleanup', side_effect=OSError('cleanup')):
+            report = verify(*self.paths, self.spec)
+        self.assertEqual(report['status'], 'ERROR')
+        self.assertIn('original snapshot failure', [f['detail'] for f in report['findings']])
+
     def test_budgets_are_recorded_and_validated(self):
         self.write()
         report = verify(*self.paths, self.spec)
@@ -87,6 +140,29 @@ class TotalBudgetTests(unittest.TestCase):
                 with self.subTest(name=name, value=value):
                     bad = verify(*self.paths, self.spec, **{name: value})
                     self.assertEqual(bad['status'], 'ERROR')
+
+    def test_path_helpers_never_read_beyond_remaining_budget(self):
+        from mergeproof.budget import Budget, BudgetExceeded
+        from mergeproof.io import compare_raw
+        from mergeproof.manifest import read_json
+
+        left, right = self.root / 'left.bin', self.root / 'right.bin'
+        left.write_bytes(b'12345678')
+        right.write_bytes(b'12345678')
+        info = {'data_offsets': [0, 8]}
+        budget = Budget(max_total_bytes=1024, max_total_elements=1024,
+                        max_total_read_bytes=1, max_seconds=5)
+        with self.assertRaises(BudgetExceeded):
+            compare_raw(left, right, info, info, 0, 0, chunk_bytes=8, budget=budget)
+        self.assertEqual(budget.read_bytes, 0)
+
+        manifest = self.root / 'tiny.json'
+        manifest.write_bytes(b'not-json')
+        budget = Budget(max_total_bytes=1024, max_total_elements=1024,
+                        max_total_read_bytes=1, max_seconds=5)
+        with self.assertRaises((ValueError, BudgetExceeded)):
+            read_json(manifest, budget=budget)
+        self.assertEqual(budget.read_bytes, 1)
 
     def test_existing_tile_and_exact_term_limits_still_work(self):
         self.write()

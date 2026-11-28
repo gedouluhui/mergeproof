@@ -40,6 +40,15 @@ class Budget:
         if monotonic() - self.started > self.max_seconds:
             raise BudgetExceeded('max_seconds exhausted')
 
+    def read_allowance(self, requested):
+        self.check_time()
+        if type(requested) is not int or requested <= 0:
+            raise ValueError('read request must be a positive integer')
+        remaining = self.limits['max_total_read_bytes'] - self.read_bytes
+        if remaining <= 0:
+            raise BudgetExceeded('max_total_read_bytes exhausted')
+        return min(requested, remaining)
+
     def read(self, amount):
         self.check_time()
         amount = int(amount)
@@ -48,14 +57,14 @@ class Budget:
         self.read_bytes += amount
 
     def reserve_reads(self, amount):
-        """Conservatively schedule tensor/raw reads before opening tensor files."""
+        """Record an estimate; descriptor reads charge actual bytes, never both."""
         self.check_time()
         amount = int(amount)
-        if amount < 0 or self.read_bytes + self.reserved_read_bytes + amount > self.limits['max_total_read_bytes']:
-            raise BudgetExceeded('scheduled logical reads exceed max_total_read_bytes')
+        if amount < 0:
+            raise BudgetExceeded('invalid scheduled logical reads')
         self.reserved_read_bytes += amount
 
     def final_check(self):
         self.check_time()
-        if self.read_bytes + self.reserved_read_bytes > self.limits['max_total_read_bytes']:
+        if self.read_bytes > self.limits['max_total_read_bytes']:
             raise BudgetExceeded('max_total_read_bytes exhausted')

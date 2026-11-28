@@ -18,12 +18,23 @@ def unique_object(pairs):
 
 
 def read_json(path, limit=2 * 1024 * 1024, budget=None):
-    with Path(path).open('rb') as stream:
-        raw = stream.read(limit + 1)
-        if budget is not None:
-            budget.read(len(raw))
-    if len(raw) > limit:
-        raise ValueError('JSON size limit exceeded')
+    if hasattr(path, 'fd') and hasattr(path, 'size'):
+        from .io import read_at
+        if path.size > limit:
+            raise ValueError('JSON size limit exceeded')
+        raw = read_at(path, 0, path.size, budget)
+    else:
+        with Path(path).open('rb') as stream:
+            if budget is not None:
+                budget.check_time()
+                request = budget.read_allowance(limit + 1)
+            else:
+                request = limit + 1
+            raw = stream.read(request)
+            if budget is not None:
+                budget.read(len(raw))
+        if len(raw) > limit:
+            raise ValueError('JSON size limit exceeded')
     return json.loads(raw, object_pairs_hook=unique_object)
 
 

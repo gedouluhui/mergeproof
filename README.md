@@ -108,10 +108,10 @@ python -m pip install ".[peft]"
 python scripts/check_peft_integration.py   # required gate: missing deps exit nonzero
 python -m pip install build==1.2.2.post1 setuptools==77.0.3 wheel==0.45.1
 python -m build --no-isolation --sdist --wheel
-python scripts/check_distribution.py --sdist dist/*.tar.gz --wheel dist/*.whl
-python -m venv .artifact-venv
-.artifact-venv/bin/python -m pip install dist/*.whl
-.artifact-venv/bin/python scripts/check_installed_artifact.py --workdir /tmp/mergeproof-installed
+python scripts/check_distribution.py --sdist dist/mergeproof-0.2.1.tar.gz --wheel dist/mergeproof-0.2.1-py3-none-any.whl
+python -m venv /tmp/mergeproof-venv
+/tmp/mergeproof-venv/bin/python -m pip install dist/mergeproof-0.2.1-py3-none-any.whl
+/tmp/mergeproof-venv/bin/python scripts/check_installed_artifact.py --wheel dist/mergeproof-0.2.1-py3-none-any.whl --workdir /tmp/mergeproof-installed
 ```
 
 Tests cover hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, cumulative byte/element/read/time budgets, real path replacement and modify-then-restore races, snapshot corruption/cleanup, CLI exit codes, safe outputs, HTML escaping, archive safety/source-byte contracts, installed imports/demo and a genuine PEFT merge at ranks 1/4/8. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.
@@ -143,10 +143,10 @@ mergeproof verify --base demo/base.safetensors --adapter demo/adapter.safetensor
 Expected: The deliberately doubled update is reported as FAIL and exits 1.
 
 ### Evidence and coverage boundaries
-Evidence includes hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, and CLI output tests. Coverage is the explicit FP32 standard Linear LoRA equation, not model behavior or formal verification.
+Evidence includes hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation/subtraction, cumulative byte/element/read/time budgets, descriptor-backed immutable snapshots, malformed metadata rejection, archive safety/source-byte contracts, external installed-wheel provenance, and a genuine PEFT merge at ranks 1/4/8. Coverage is the explicit FP32 standard Linear LoRA equation, not model behavior or formal verification.
 
 ### Support status
-Version 0.2.0 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
+Version 0.2.1 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
 
 ### Limitations
-Sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra modules, and modified-base semantics are unsupported. Hashes identify bytes but do not authenticate origin. Snapshot isolation is not a defense against a privileged host and costs temporary disk equal to input size; cumulative budgets do not cap process RSS.
+Sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra modules, and modified-base semantics are unsupported. Hashes identify bytes but do not authenticate origin. Descriptor-backed snapshots prevent ordinary path replacement and same-user path substitution during reads; they do not defend against a privileged host modifying process memory or file descriptors, and they cost temporary disk equal to input size. Cumulative budgets do not cap process RSS.
