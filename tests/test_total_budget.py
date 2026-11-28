@@ -61,7 +61,8 @@ class TotalBudgetTests(unittest.TestCase):
         self.write()
         # Every stored tensor counts, including tensors shared logically between
         # files: 6 base + 4 adapter + 6 merged = 16 elements.
-        with mock.patch('mergeproof.verify.SafetensorsReader', side_effect=AssertionError('must not read tensors')) as reader:
+        verify_module = importlib.import_module('mergeproof.verify')
+        with mock.patch.object(verify_module, 'SafetensorsReader', side_effect=AssertionError('must not read tensors')) as reader:
             report = verify(*self.paths, self.spec, max_total_elements=13)
         self.assertEqual(report['status'], 'ERROR')
         self.assertIn('total_budget', {f['rule'] for f in report['findings']})
