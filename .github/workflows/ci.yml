@@ -37,7 +37,8 @@ jobs:
       - run: python -m build --no-isolation --sdist --wheel
       - run: python scripts/check_distribution.py --sdist dist/mergeproof-0.2.1.tar.gz --wheel dist/mergeproof-0.2.1-py3-none-any.whl
       - run: python -m venv "$RUNNER_TEMP/mergeproof-venv"
-      - run: "$RUNNER_TEMP/mergeproof-venv/bin/python" -m pip install dist/mergeproof-0.2.1-py3-none-any.whl
+      - run: |
+          "$RUNNER_TEMP/mergeproof-venv/bin/python" -m pip install dist/mergeproof-0.2.1-py3-none-any.whl
       - name: Verify installed imports and demo outside checkout
         run: |
           unset PYTHONPATH
