@@ -17,11 +17,24 @@ def unique_object(pairs):
     return result
 
 
-def read_json(path, limit=2 * 1024 * 1024):
-    with Path(path).open('rb') as stream:
-        raw = stream.read(limit + 1)
-    if len(raw) > limit:
-        raise ValueError('JSON size limit exceeded')
+def read_json(path, limit=2 * 1024 * 1024, budget=None):
+    if hasattr(path, 'fd') and hasattr(path, 'size'):
+        from .io import read_at
+        if path.size > limit:
+            raise ValueError('JSON size limit exceeded')
+        raw = read_at(path, 0, path.size, budget)
+    else:
+        with Path(path).open('rb') as stream:
+            if budget is not None:
+                budget.check_time()
+                request = budget.read_allowance(limit + 1)
+            else:
+                request = limit + 1
+            raw = stream.read(request)
+            if budget is not None:
+                budget.read(len(raw))
+        if len(raw) > limit:
+            raise ValueError('JSON size limit exceeded')
     return json.loads(raw, object_pairs_hook=unique_object)
 
 
@@ -33,8 +46,8 @@ def finite_number(value, name, *, positive=False):
     return float(value)
 
 
-def load_manifest(path):
-    data = read_json(path)
+def load_manifest(path, budget=None):
+    data = read_json(path, budget=budget)
     if not isinstance(data, dict) or set(data) != {'schema_version', 'variant', 'targets'}:
         raise ValueError('manifest fields must be schema_version, variant, targets')
     if type(data['schema_version']) is not int or data['schema_version'] != 1:

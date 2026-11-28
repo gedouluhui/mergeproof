@@ -45,6 +45,20 @@ class CLITests(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertEqual(hashlib.sha256(target.read_bytes()).hexdigest(), before)
 
+    def test_total_budget_cli_options_are_forwarded(self):
+        out = self.root / 'demo'
+        self.assertEqual(self.call('demo', '--output', out).returncode, 0)
+        args = ['verify', '--base', out / 'base.safetensors', '--adapter', out / 'adapter.safetensors',
+                '--merged', out / 'good.safetensors', '--manifest', out / 'manifest.json',
+                '--max-total-bytes', '1', '--max-total-elements', '100',
+                '--max-total-read-bytes', '10000', '--max-seconds', '30']
+        p = self.call(*args)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        report = json.loads(p.stdout)
+        self.assertEqual(report['status'], 'ERROR')
+        self.assertEqual(report['config']['max_seconds'], 30)
+        self.assertIn('total_budget', [f['rule'] for f in report['findings']])
+
     def test_missing_input_structured_error(self):
         p = self.call('verify', '--base', 'absent', '--adapter', 'absent', '--merged', 'absent', '--manifest', 'absent')
         self.assertEqual(p.returncode, 2)

@@ -1,0 +1,4 @@
+include README.md README.zh-CN.md LICENSE CONTRIBUTING.md CHANGELOG.md SECURITY.md CODE_OF_CONDUCT.md
+recursive-include tests *.py
+recursive-include scripts *.py
+include docs/IMPLEMENTATION.md docs/verification.json docs/verification-0.2.0.json
