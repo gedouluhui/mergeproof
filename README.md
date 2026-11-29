@@ -27,8 +27,9 @@ mergeproof verify --base base.safetensors --adapter adapter.safetensors \
   --json result.json --html result.html
 ```
 
-The manifest is deliberately explicit:
+Report destinations must be new by default. If either file already exists, the command returns a structured `ERROR` without changing either report; add `--force` to replace them explicitly. JSON and HTML are fully staged before publication. With `--force`, originals are backed up and restored in reverse publication order if a later write fails. Rollback first verifies the published file identity; a concurrent replacement is preserved rather than deleted or overwritten, and any old-report backup is retained and named in the structured error. If rollback also fails, the error includes a `recovery` list naming each retained backup. This is best-effort exception handling, not crash atomicity: process termination, power loss, interrupts and noncooperating writers are not fully serialized, and concurrent readers can observe the intermediate state between the two file publications.
 
+The manifest is deliberately explicit:
 ```json
 {
   "schema_version": 1,
@@ -110,10 +111,10 @@ python -m pip install ".[peft]"
 python scripts/check_peft_integration.py   # required gate: missing deps exit nonzero
 python -m pip install build==1.2.2.post1 setuptools==77.0.3 wheel==0.45.1
 python -m build --no-isolation --sdist --wheel
-python scripts/check_distribution.py --sdist dist/mergeproof-0.2.1.tar.gz --wheel dist/mergeproof-0.2.1-py3-none-any.whl
+python scripts/check_distribution.py --sdist dist/mergeproof-0.2.2.tar.gz --wheel dist/mergeproof-0.2.2-py3-none-any.whl
 python -m venv /tmp/mergeproof-venv
-/tmp/mergeproof-venv/bin/python -m pip install dist/mergeproof-0.2.1-py3-none-any.whl
-/tmp/mergeproof-venv/bin/python scripts/check_installed_artifact.py --wheel dist/mergeproof-0.2.1-py3-none-any.whl --workdir /tmp/mergeproof-installed
+/tmp/mergeproof-venv/bin/python -m pip install dist/mergeproof-0.2.2-py3-none-any.whl
+/tmp/mergeproof-venv/bin/python scripts/check_installed_artifact.py --wheel dist/mergeproof-0.2.2-py3-none-any.whl --workdir /tmp/mergeproof-installed
 ```
 
 Tests cover hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, cumulative byte/element/read/time budgets, real path replacement and modify-then-restore races, snapshot corruption/cleanup, CLI exit codes, safe outputs, HTML escaping, archive safety/source-byte contracts, installed imports/demo and a genuine PEFT merge at ranks 1/4/8. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.
@@ -148,7 +149,7 @@ Expected: The deliberately doubled update is reported as FAIL and exits 1.
 Evidence includes hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation/subtraction, cumulative byte/element/read/time budgets, descriptor-backed immutable snapshots, malformed metadata rejection, archive safety/source-byte contracts, external installed-wheel provenance, and a genuine PEFT merge at ranks 1/4/8. Coverage is the explicit FP32 standard Linear LoRA equation, not model behavior or formal verification.
 
 ### Support status
-Version 0.2.1 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
+Version 0.2.2 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
 
 ### Limitations
 Sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra modules, and modified-base semantics are unsupported. Hashes identify bytes but do not authenticate origin. Descriptor-backed snapshots prevent ordinary path replacement and same-user path substitution during reads; they do not defend against a privileged host modifying process memory or file descriptors, and they cost temporary disk equal to input size. Cumulative budgets do not cap process RSS.

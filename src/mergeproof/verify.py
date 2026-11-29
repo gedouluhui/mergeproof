@@ -61,7 +61,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
            max_total_elements=DEFAULTS['max_total_elements'],
            max_total_read_bytes=DEFAULTS['max_total_read_bytes'],
            max_seconds=DEFAULTS['max_seconds']):
-    report = {'schema_version': 1, 'tool': 'mergeproof', 'version': '0.2.1',
+    report = {'schema_version': 1, 'tool': 'mergeproof', 'version': '0.2.2',
               'status': 'ERROR', 'inputs': {}, 'config': {}, 'targets': [], 'findings': [],
               'summary': {'targets_checked': 0, 'non_targets_checked': 0, 'exact_terms_used': 0,
                           'certified_elements': 0, 'exact_elements': 0, 'unresolved_elements': 0,

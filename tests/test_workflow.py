@@ -15,15 +15,15 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertNotIn('*.whl', command)
                 self.assertNotIn('*.tar.gz', command)
-                self.assertIn('mergeproof-0.2.1-py3-none-any.whl', command)
+                self.assertIn('mergeproof-0.2.2-py3-none-any.whl', command)
                 if 'check_distribution.py' in command:
-                    self.assertIn('mergeproof-0.2.1.tar.gz', command)
+                    self.assertIn('mergeproof-0.2.2.tar.gz', command)
 
     def test_installed_venv_and_workdir_are_external_with_clean_pythonpath(self):
         self.assertIn('$RUNNER_TEMP/mergeproof-venv', self.workflow)
         self.assertNotIn('.artifact-venv', self.workflow)
         self.assertIn('unset PYTHONPATH', self.workflow)
-        self.assertIn('--wheel dist/mergeproof-0.2.1-py3-none-any.whl', self.workflow)
+        self.assertIn('--wheel dist/mergeproof-0.2.2-py3-none-any.whl', self.workflow)
         self.assertIn('--workdir "$RUNNER_TEMP/mergeproof-installed"', self.workflow)
 
 

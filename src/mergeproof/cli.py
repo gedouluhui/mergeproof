@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from .budget import DEFAULTS
-from .io import atomic_write, validate_outputs
+from .io import PublicationError, atomic_write, publish_reports, validate_outputs
 from .report import to_html
 from .verify import verify
 
@@ -37,8 +37,8 @@ def demo(output):
     for case in ('good', 'bad'):
         r = verify(out / 'base.safetensors', out / 'adapter.safetensors',
                    out / (case + '.safetensors'), out / 'manifest.json')
-        atomic_write(out / (case + '.json'), json.dumps(r, indent=2, allow_nan=False))
-        atomic_write(out / (case + '.html'), to_html(r))
+        publish_reports([(out / (case + '.json'), json.dumps(r, indent=2, allow_nan=False)),
+                         (out / (case + '.html'), to_html(r))])
         statuses[case] = r['status']
     return statuses
 
@@ -51,6 +51,7 @@ def main(argv=None):
         check.add_argument('--' + name, required=True)
     check.add_argument('--json')
     check.add_argument('--html')
+    check.add_argument('--force', action='store_true', help='replace existing report destinations')
     check.add_argument('--block-size', type=int, default=128)
     check.add_argument('--atol', type=float, default=1e-6)
     check.add_argument('--rtol', type=float, default=1e-5)
@@ -67,7 +68,7 @@ def main(argv=None):
             print(json.dumps(statuses))
             return 0 if statuses == {'good': 'PASS', 'bad': 'FAIL'} else 2
         inputs = [args.base, args.adapter, args.merged, args.manifest]
-        validate_outputs([args.json, args.html], inputs)
+        validate_outputs([args.json, args.html], inputs, force=args.force)
         report = verify(*inputs, block_size=args.block_size, atol=args.atol, rtol=args.rtol,
                         max_exact_terms=args.max_exact_terms,
                         max_working_bytes=args.max_working_bytes,
@@ -76,12 +77,19 @@ def main(argv=None):
                         max_total_read_bytes=args.max_total_read_bytes,
                         max_seconds=args.max_seconds)
         text = json.dumps(report, indent=2, ensure_ascii=True, allow_nan=False)
+        reports = []
         if args.json:
-            atomic_write(args.json, text + '\n')
+            reports.append((args.json, text + '\n'))
         if args.html:
-            atomic_write(args.html, to_html(report))
+            reports.append((args.html, to_html(report)))
+        publish_reports(reports, force=args.force)
         print(text)
         return EXIT_CODES[report['status']]
+    except PublicationError as exc:
+        error = {'status': 'ERROR', 'error': str(exc),
+                 'recovery': [str(path) for path in exc.recovery]}
+        print(json.dumps(error))
+        return 2
     except (ValueError, OSError) as exc:
         detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
         print(json.dumps({'status': 'ERROR', 'error': detail}))
