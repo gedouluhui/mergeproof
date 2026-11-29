@@ -149,7 +149,7 @@ Expected: The deliberately doubled update is reported as FAIL and exits 1.
 Evidence includes hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation/subtraction, cumulative byte/element/read/time budgets, descriptor-backed immutable snapshots, malformed metadata rejection, archive safety/source-byte contracts, external installed-wheel provenance, and a genuine PEFT merge at ranks 1/4/8. Coverage is the explicit FP32 standard Linear LoRA equation, not model behavior or formal verification.
 
 ### Support status
-Version 0.2.1 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
+Version 0.2.2 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
 
 ### Limitations
 Sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra modules, and modified-base semantics are unsupported. Hashes identify bytes but do not authenticate origin. Descriptor-backed snapshots prevent ordinary path replacement and same-user path substitution during reads; they do not defend against a privileged host modifying process memory or file descriptors, and they cost temporary disk equal to input size. Cumulative budgets do not cap process RSS.

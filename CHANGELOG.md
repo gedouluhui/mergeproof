@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 — 2026-11-30
 
 - Refuse existing report destinations by default, add explicit `verify --force`, and stage JSON/HTML publication with backups, reverse rollback and structured recovery filenames. Preserve concurrently replaced destinations during rollback and document that publication is not crash-atomic.
 - Align public governance, bilingual quickstarts, issue templates, and documentation validation.
 - Bound cumulative input bytes, tensor elements, logical reads and wall-clock work, with fail-closed `total_budget` findings and report configuration.
 - Verify descriptor-backed private snapshots with one capture per physical source identity, exact safetensors metadata validation, actual read accounting and final post-cleanup budget checks.
 - Enforce exact wheel/sdist module and metadata allowlists, RECORD hashes, safe member types/sizes, external installation provenance and no checkout-local installed artifacts.
+
+## Unreleased
 
 ## 0.2.1 — 2026-11-29
 

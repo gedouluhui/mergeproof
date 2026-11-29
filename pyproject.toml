@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mergeproof"
-version = "0.2.1"
+version = "0.2.2"
 description = "Independent, tiled verification of explicitly declared LoRA merge artifacts"
 readme = "README.md"
 requires-python = ">=3.10"
