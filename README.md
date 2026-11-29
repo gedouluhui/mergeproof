@@ -111,10 +111,10 @@ python -m pip install ".[peft]"
 python scripts/check_peft_integration.py   # required gate: missing deps exit nonzero
 python -m pip install build==1.2.2.post1 setuptools==77.0.3 wheel==0.45.1
 python -m build --no-isolation --sdist --wheel
-python scripts/check_distribution.py --sdist dist/mergeproof-0.2.1.tar.gz --wheel dist/mergeproof-0.2.1-py3-none-any.whl
+python scripts/check_distribution.py --sdist dist/mergeproof-0.2.2.tar.gz --wheel dist/mergeproof-0.2.2-py3-none-any.whl
 python -m venv /tmp/mergeproof-venv
-/tmp/mergeproof-venv/bin/python -m pip install dist/mergeproof-0.2.1-py3-none-any.whl
-/tmp/mergeproof-venv/bin/python scripts/check_installed_artifact.py --wheel dist/mergeproof-0.2.1-py3-none-any.whl --workdir /tmp/mergeproof-installed
+/tmp/mergeproof-venv/bin/python -m pip install dist/mergeproof-0.2.2-py3-none-any.whl
+/tmp/mergeproof-venv/bin/python scripts/check_installed_artifact.py --wheel dist/mergeproof-0.2.2-py3-none-any.whl --workdir /tmp/mergeproof-installed
 ```
 
 Tests cover hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, cumulative byte/element/read/time budgets, real path replacement and modify-then-restore races, snapshot corruption/cleanup, CLI exit codes, safe outputs, HTML escaping, archive safety/source-byte contracts, installed imports/demo and a genuine PEFT merge at ranks 1/4/8. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.

@@ -17,7 +17,7 @@ classifiers = ["Programming Language :: Python :: 3", "Topic :: Scientific/Engin
 peft = ["torch>=2.2", "peft>=0.11"]
 
 [project.urls]
-Homepage = "https://github.com/gedouluhui/mergeproof/releases/tag/v0.2.1"
+Homepage = "https://github.com/gedouluhui/mergeproof/releases/tag/v0.2.2"
 Documentation = "https://github.com/gedouluhui/mergeproof/blob/main/README.md"
 Issues = "https://github.com/gedouluhui/mergeproof/issues"
 
