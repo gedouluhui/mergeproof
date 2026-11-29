@@ -406,6 +406,55 @@ class ReportPublicationTests(unittest.TestCase):
         self.assertEqual(html_path.read_text(encoding='utf-8'), 'old-html')
         self.assertEqual(list(self.root.rglob('.mergeproof-*')), backups)
         self.assert_inputs_unchanged()
+    def test_rollback_preserves_a_racing_replacement_of_a_new_report(self):
+        json_path, html_path = self.root / 'foreign-new.json', self.root / 'foreign-new.html'
+        original_link = mergeproof_io.os.link
+        original_replace = mergeproof_io.os.replace
+
+        def race_first_then_fail_html(source, destination, *args, **kwargs):
+            if Path(destination) == html_path:
+                foreign = self.root / 'foreign-writer.json'
+                foreign.write_text('foreign-writer', encoding='utf-8')
+                original_replace(foreign, json_path)
+                raise OSError('injected HTML publication failure')
+            return original_link(source, destination, *args, **kwargs)
+
+        with mock.patch.object(mergeproof_io.os, 'link', side_effect=race_first_then_fail_html):
+            code, error = self.invoke('--json', json_path, '--html', html_path)
+        self.assertEqual(code, 2)
+        self.assertEqual(error['status'], 'ERROR')
+        self.assertEqual(json_path.read_text(encoding='utf-8'), 'foreign-writer')
+        self.assertFalse(html_path.exists())
+        self.assertEqual(error['recovery'], [])
+        self.assert_no_publication_debris()
+        self.assert_inputs_unchanged()
+
+    def test_rollback_preserves_a_racing_replacement_of_a_forced_report(self):
+        json_path, html_path = self.root / 'foreign-old.json', self.root / 'foreign-old.html'
+        json_path.write_text('old-json', encoding='utf-8')
+        html_path.write_text('old-html', encoding='utf-8')
+        original_replace = mergeproof_io.os.replace
+
+        def race_first_then_fail_html(source, destination):
+            if Path(destination) == html_path:
+                foreign = self.root / 'foreign-writer-old.json'
+                foreign.write_text('foreign-writer', encoding='utf-8')
+                original_replace(foreign, json_path)
+                raise OSError('injected HTML publication failure')
+            return original_replace(source, destination)
+
+        with mock.patch.object(mergeproof_io.os, 'replace', side_effect=race_first_then_fail_html):
+            code, error = self.invoke('--json', json_path, '--html', html_path, '--force')
+        self.assertEqual(code, 2)
+        self.assertEqual(error['status'], 'ERROR')
+        self.assertEqual(json_path.read_text(encoding='utf-8'), 'foreign-writer')
+        self.assertEqual(html_path.read_text(encoding='utf-8'), 'old-html')
+        backups = list(self.root.glob('.mergeproof-recovery-foreign-old.json-*'))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(encoding='utf-8'), 'old-json')
+        self.assertEqual(error['recovery'], [str(backups[0])])
+        self.assertEqual(list(self.root.rglob('.mergeproof-*')), backups)
+        self.assert_inputs_unchanged()
 
 
 if __name__ == '__main__':

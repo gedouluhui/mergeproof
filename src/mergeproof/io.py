@@ -483,10 +483,24 @@ def _discard(path):
         pass
 
 
+def _published_identity(path):
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
 def _rollback(published):
     """Undo committed outputs in reverse order, retaining failed recovery files."""
     recovery = []
-    for path, backup in reversed(published):
+    conflicts = []
+    for path, backup, published_identity in reversed(published):
+        if _published_identity(path) != published_identity:
+            conflicts.append(str(path))
+            if backup is not None:
+                recovery.append(backup)
+            continue
         try:
             if backup is None:
                 path.unlink()
@@ -494,7 +508,7 @@ def _rollback(published):
                 os.replace(backup, path)
         except OSError:
             recovery.append(backup if backup is not None else path)
-    return recovery
+    return recovery, conflicts
 
 
 def atomic_write(path, text, *, force=False):
@@ -544,19 +558,21 @@ def publish_reports(reports, *, force=False):
                 os.replace(temporary, path)
             else:
                 os.link(temporary, path)
-            published.append((path, backups.get(path)))
+            published.append((path, backups.get(path), _published_identity(path)))
     except BaseException as exc:
-        recovery = _rollback(published)
+        recovery, conflicts = _rollback(published)
         for _, temporary in staged:
             _discard(temporary)
         retained = set(recovery)
         for backup in backups.values():
             if backup not in retained:
                 _discard(backup)
-        if recovery:
-            names = ', '.join(str(path) for path in recovery)
+        if recovery or conflicts:
+            details = [f'recovery files: {", ".join(str(path) for path in recovery)}'] if recovery else []
+            if conflicts:
+                details.append('foreign replacements preserved: ' + ', '.join(conflicts))
             raise PublicationError(
-                f'report publication failed ({type(exc).__name__}); recovery files: {names}',
+                f'report publication failed ({type(exc).__name__}); ' + '; '.join(details),
                 recovery) from exc
         raise
     else:

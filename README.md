@@ -27,7 +27,7 @@ mergeproof verify --base base.safetensors --adapter adapter.safetensors \
   --json result.json --html result.html
 ```
 
-Report destinations must be new by default. If either file already exists, the command returns a structured `ERROR` without changing either report; add `--force` to replace them explicitly. JSON and HTML are fully staged before publication. With `--force`, originals are backed up and restored in reverse publication order if a later write fails. If rollback also fails, the structured error includes a `recovery` list naming each retained backup.
+Report destinations must be new by default. If either file already exists, the command returns a structured `ERROR` without changing either report; add `--force` to replace them explicitly. JSON and HTML are fully staged before publication. With `--force`, originals are backed up and restored in reverse publication order if a later write fails. Rollback first verifies the published file identity; a concurrent replacement is preserved rather than deleted or overwritten, and any old-report backup is retained and named in the structured error. If rollback also fails, the error includes a `recovery` list naming each retained backup. This is best-effort exception handling, not crash atomicity: process termination, power loss, interrupts and noncooperating writers are not fully serialized, and concurrent readers can observe the intermediate state between the two file publications.
 
 The manifest is deliberately explicit:
 ```json
