@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refuse existing report destinations by default, add explicit `verify --force`, and stage JSON/HTML publication with backups, reverse rollback and structured recovery filenames.
 - Align public governance, bilingual quickstarts, issue templates, and documentation validation.
 - Bound cumulative input bytes, tensor elements, logical reads and wall-clock work, with fail-closed `total_budget` findings and report configuration.
 - Verify descriptor-backed private snapshots with one capture per physical source identity, exact safetensors metadata validation, actual read accounting and final post-cleanup budget checks.

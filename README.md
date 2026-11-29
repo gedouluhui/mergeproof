@@ -27,8 +27,9 @@ mergeproof verify --base base.safetensors --adapter adapter.safetensors \
   --json result.json --html result.html
 ```
 
-The manifest is deliberately explicit:
+Report destinations must be new by default. If either file already exists, the command returns a structured `ERROR` without changing either report; add `--force` to replace them explicitly. JSON and HTML are fully staged before publication. With `--force`, originals are backed up and restored in reverse publication order if a later write fails. If rollback also fails, the structured error includes a `recovery` list naming each retained backup.
 
+The manifest is deliberately explicit:
 ```json
 {
   "schema_version": 1,

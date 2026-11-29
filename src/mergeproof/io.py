@@ -5,6 +5,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import stat
 import struct
 import tempfile
@@ -411,7 +412,7 @@ def compare_raw(left, right, left_info, right_info, left_start, right_start,
     return equal, finite
 
 
-def validate_outputs(outputs, inputs=()):
+def validate_outputs(outputs, inputs=(), force=False):
     seen = []
     protected = [Path(p).resolve() for p in inputs]
     for item in outputs:
@@ -428,16 +429,138 @@ def validate_outputs(outputs, inputs=()):
                 raise ValueError('report destination aliases a protected file')
         if not path.parent.is_dir() or (path.exists() and not path.is_file()):
             raise ValueError('report destination must have an existing parent directory')
+        if path.exists() and not force:
+            raise ValueError(f'report destination already exists: {path} (use --force to replace it)')
         seen.append(resolved)
 
 
-def atomic_write(path, text):
-    path = Path(path)
-    fd, temp = tempfile.mkstemp(prefix='.mergeproof-', dir=path.parent)
+class PublicationError(ValueError):
+    """Publication failed and one or more recovery files were retained."""
+
+    def __init__(self, message, recovery):
+        super().__init__(message)
+        self.recovery = tuple(recovery)
+
+
+def _stage_text(path, text):
+    fd, temporary = tempfile.mkstemp(prefix='.mergeproof-stage-', dir=path.parent)
+    temporary = Path(temporary)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
             stream.write(text)
-        os.replace(temp, path)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+    return temporary
+
+
+def _backup(path):
+    fd, temporary = tempfile.mkstemp(prefix=f'.mergeproof-recovery-{path.name}-', dir=path.parent)
+    os.close(fd)
+    temporary = Path(temporary)
+    try:
+        shutil.copy2(path, temporary)
+        return temporary
+    except BaseException:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _discard(path):
+    try:
+        path.unlink()
+    except OSError:
+        # Cleanup must never hide the publication/rollback error. A retained
+        # stage is not a published report; failed recovery files are reported.
+        pass
+
+
+def _rollback(published):
+    """Undo committed outputs in reverse order, retaining failed recovery files."""
+    recovery = []
+    for path, backup in reversed(published):
+        try:
+            if backup is None:
+                path.unlink()
+            else:
+                os.replace(backup, path)
+        except OSError:
+            recovery.append(backup if backup is not None else path)
+    return recovery
+
+
+def atomic_write(path, text, *, force=False):
+    """Atomically publish one file, refusing to clobber unless explicitly forced."""
+    path = Path(path)
+    temporary = _stage_text(path, text)
+    try:
+        if force:
+            os.replace(temporary, path)
+        else:
+            # A same-directory hard link publishes complete bytes with O_EXCL-like
+            # semantics. Unlike replace(), it cannot overwrite a racing writer.
+            os.link(temporary, path)
     finally:
-        if os.path.exists(temp):
-            os.unlink(temp)
+        _discard(temporary)
+
+
+def publish_reports(reports, *, force=False):
+    """Stage a report set, then publish it with reverse rollback on failure.
+
+    Existing files are backed up before the first replacement. Both new and
+    replaced destinations are removed/restored if a later publication fails.
+    Backups that cannot be restored are retained and named in PublicationError.
+    """
+    reports = [(Path(path), text) for path, text in reports if path is not None]
+    if not reports:
+        return
+    validate_outputs([path for path, _ in reports], force=force)
+    replaceable = [path for path, _ in reports if path.exists()]
+    staged = []
+    backups = {}
+    published = []
+    try:
+        # Finish every potentially failing write before exposing any report.
+        for path, text in reports:
+            staged.append((path, _stage_text(path, text)))
+        # Likewise, secure every original before replacing the first output.
+        # Without --force, a file that appears during staging must be refused,
+        # not backed up and silently reclassified as replaceable.
+        if force:
+            for path in replaceable:
+                backups[path] = _backup(path)
+        for path, temporary in staged:
+            # --force applies to originals observed before publication, not to
+            # a destination another writer created while reports were staged.
+            if path in backups:
+                os.replace(temporary, path)
+            else:
+                os.link(temporary, path)
+            published.append((path, backups.get(path)))
+    except BaseException as exc:
+        recovery = _rollback(published)
+        for _, temporary in staged:
+            _discard(temporary)
+        retained = set(recovery)
+        for backup in backups.values():
+            if backup not in retained:
+                _discard(backup)
+        if recovery:
+            names = ', '.join(str(path) for path in recovery)
+            raise PublicationError(
+                f'report publication failed ({type(exc).__name__}); recovery files: {names}',
+                recovery) from exc
+        raise
+    else:
+        for _, temporary in staged:
+            _discard(temporary)
+        for backup in backups.values():
+            _discard(backup)
