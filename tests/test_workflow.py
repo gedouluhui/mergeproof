@@ -7,6 +7,11 @@ class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/ci.yml').read_text(encoding='utf-8')
 
+    def test_release_tags_run_the_same_ci_gates(self):
+        trigger = re.search(r'^on:\s*(.*(?:\n[ \t]+.*)*)', self.workflow, re.MULTILINE)
+        self.assertIsNotNone(trigger)
+        self.assertRegex(trigger.group(1), r"tags:\s*\[?\s*['\"]?v\*")
+
     def test_distribution_commands_use_exact_versioned_artifacts(self):
         commands = [line.strip() for line in self.workflow.splitlines()
                     if 'check_distribution.py' in line or 'pip install dist/' in line]

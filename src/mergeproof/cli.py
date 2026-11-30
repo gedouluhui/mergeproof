@@ -6,6 +6,7 @@ import sys
 
 from .budget import DEFAULTS
 from .io import PublicationError, atomic_write, publish_reports, validate_outputs
+from .manifest import Unsupported, build_manifest
 from .report import to_html
 from .verify import verify
 
@@ -60,6 +61,15 @@ def main(argv=None):
     for name in ('max_total_bytes', 'max_total_elements', 'max_total_read_bytes'):
         check.add_argument('--' + name.replace('_', '-'), type=int, default=DEFAULTS[name])
     check.add_argument('--max-seconds', type=float, default=DEFAULTS['max_seconds'])
+    make = sub.add_parser('manifest', help='derive an explicit manifest from PEFT config and tensor inventories')
+    make.add_argument('--config', '--adapter-config', dest='config', required=True,
+                      help='PEFT adapter_config.json')
+    make.add_argument('--base', '--base-inventory', dest='base', required=True,
+                      help='base safetensors file or JSON tensor inventory')
+    make.add_argument('--adapter', '--adapter-inventory', dest='adapter', required=True,
+                      help='adapter safetensors file or JSON tensor inventory')
+    make.add_argument('--output', required=True, help='new manifest JSON destination')
+    make.add_argument('--force', action='store_true', help='replace an existing manifest explicitly')
     sub.add_parser('demo', help='generate and verify a tiny good/broken example').add_argument('--output', required=True)
     try:
         args = parser.parse_args(argv)
@@ -67,6 +77,13 @@ def main(argv=None):
             statuses = demo(args.output)
             print(json.dumps(statuses))
             return 0 if statuses == {'good': 'PASS', 'bad': 'FAIL'} else 2
+        if args.command == 'manifest':
+            validate_outputs([args.output], [args.config, args.base, args.adapter], force=args.force)
+            manifest = build_manifest(args.config, args.base, args.adapter)
+            text = json.dumps(manifest, indent=2, ensure_ascii=True, allow_nan=False)
+            atomic_write(args.output, text + '\n', force=args.force)
+            print(text)
+            return 0
         inputs = [args.base, args.adapter, args.merged, args.manifest]
         validate_outputs([args.json, args.html], inputs, force=args.force)
         report = verify(*inputs, block_size=args.block_size, atol=args.atol, rtol=args.rtol,
@@ -90,6 +107,9 @@ def main(argv=None):
                  'recovery': [str(path) for path in exc.recovery]}
         print(json.dumps(error))
         return 2
+    except Unsupported as exc:
+        print(json.dumps({'status': 'UNSUPPORTED', 'error': str(exc)}))
+        return 4
     except (ValueError, OSError) as exc:
         detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
         print(json.dumps({'status': 'ERROR', 'error': detail}))

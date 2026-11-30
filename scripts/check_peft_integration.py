@@ -30,9 +30,11 @@ def main():
                 failures.append({'rank': rank, 'detail': 'fixture has no nonzero LoRA update'})
                 continue
             statuses = {}
-            for label, merged, manifest in (('good', case['merged'], case['manifest']),
-                                            ('wrong_alpha', case['merged'], case['wrong_manifest']),
-                                            ('unchanged_base', case['unchanged'], case['manifest'])):
+            for label, merged, manifest in (
+                    ('good', case['merged'], case['manifest']),
+                    ('wrong_alpha', case['merged'], case['wrong_manifest']),
+                    ('swapped_target', case['merged'], case['swapped_manifest']),
+                    ('unchanged_base', case['unchanged'], case['manifest'])):
                 report = mergeproof.verify(case['base'], case['adapter'], merged, manifest, block_size=2)
                 statuses[label] = report['status']
                 expected = 'PASS' if label == 'good' else 'FAIL'

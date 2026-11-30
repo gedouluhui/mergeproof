@@ -10,6 +10,9 @@
 
 ## Unreleased
 
+- Add `mergeproof manifest` to derive standard Linear LoRA targets and alpha/rank from a PEFT `adapter_config.json` plus safetensors or JSON base/adapter inventories. Reject ambiguous mappings, regex targeting, rank drift and unsupported variants without guessing; publish generated manifests atomically with explicit `--force` replacement.
+- Exercise generated manifests against real PEFT merges at ranks 1/4/8, including wrong-alpha, swapped-target and unchanged-base controls, and run the full CI gate for `v*` tags.
+
 ## 0.2.1 — 2026-11-29
 
 - Bind repeated input pathnames and hard-link aliases to one preflight/capture identity; use named stat fields and revalidate every alias before and after snapshot capture.

@@ -40,7 +40,21 @@ The manifest is deliberately explicit:
 }
 ```
 
-Use the actual tensor keys in **your** files. Rank is derived from A; B must have compatible dimensions. All adapter keys must be used exactly once. Missing targets, extra adapter keys and ambiguous mappings are errors. There is no automatic PEFT-config conversion in this version.
+Use the actual tensor keys in **your** files. Rank is derived from A; B must have compatible dimensions. All adapter keys must be used exactly once. Missing targets, extra adapter keys and ambiguous mappings are errors.
+
+### Generate the manifest from PEFT
+
+Instead of transcribing layer names, derive the same explicit manifest from a saved PEFT `adapter_config.json` and the base/adapter tensor inventories:
+
+```sh
+mergeproof manifest --config adapter_config.json \
+  --base base.safetensors --adapter adapter.safetensors \
+  --output manifest.json
+```
+
+`--base` and `--adapter` accept safetensors files or JSON objects mapping tensor names to descriptors such as `{"dtype":"F32","shape":[6,8]}` (`data_offsets` is optional). The aliases `--base-inventory` and `--adapter-inventory` make JSON use explicit. Output is atomic and refuses to replace an existing file unless `--force` is supplied.
+
+Generation supports only standard nonquantized Linear LoRA. `target_modules` and rank/alpha pattern keys are literal module suffixes; regex targeting, DoRA, rsLoRA, bias/LoRA-bias updates, modified-base initialization and extra adapter tensors are rejected. `fan_in_fan_out=true` transposed-weight storage, including PEFT `Conv1D` adapters, is unsupported and returns `UNSUPPORTED` rather than interpreting `[in,out]` weights as ordinary `[out,in]` Linear weights. Every selected base `.weight` tensor must resolve to one complete A/B pair; missing selected pairs are errors, while non-selected base tensors are allowed. Rank is checked against each A tensor, and overlapping or ambiguous target/pattern matches are errors rather than guesses. The resulting file uses the schema above and can be passed directly to `verify`.
 
 ```python
 from mergeproof import verify
@@ -87,11 +101,11 @@ adapter = get_peft_model_state_dict(peft_model)              # keys for "a" and 
 merged = peft_model.merge_and_unload(safe_merge=True).state_dict()
 ```
 
-Then save each mapping as FP32 safetensors and write the manifest with `alpha` from your `LoraConfig`. The integration test (`tests/test_peft_integration.py`) and the required runner (`scripts/check_peft_integration.py`) exercise this workflow on a self-made CPU model at ranks 1, 4 and 8: the true merge passes, a doubled alpha fails and the unchanged base fails. Measured compatibility is PEFT 0.19.1 with torch 2.12.0+cpu; other versions and backends are untested.
+Then save each mapping as FP32 safetensors, save the adapter config, and generate the manifest with `mergeproof manifest`. The integration test (`tests/test_peft_integration.py`) and the required runner (`scripts/check_peft_integration.py`) exercise this workflow on a self-made two-target CPU model at ranks 1, 4 and 8: the generated manifest passes the true merge, doubled alpha fails, swapped targets fail and the unchanged base fails. Measured compatibility is PEFT 0.19.1 with torch 2.12.0+cpu; other versions and backends are untested.
 
 ## Deliberate limits
 
-- v0.2: **FP32, single-file safetensors, standard nonquantized Linear LoRA only**. No sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, bias updates, extra trained modules or modified-base initialization semantics.
+- v0.2: **FP32, single-file safetensors, standard nonquantized Linear LoRA only**. Manifest generation accepts safetensors or JSON inventories, but verification still requires the three single-file FP32 safetensors artifacts. No sharded indexes, FP16/BF16, DoRA, rsLoRA, quantization, transposed-weight/Conv1D storage, bias updates, extra trained modules, regex target selection or modified-base initialization semantics.
 - This checks an explicit equation. It does not establish which base was used in training, prove model behavior/quality or detect backdoors. `Proof` is a project name, not a formal-verification claim.
 - Inputs are captured through open file handles into a private temporary directory before parsing. Source and snapshot are hashed in bounded chunks; device/inode/size/mtime/ctime (where available) and a source stability rehash must agree. Later reads use only snapshot paths, which are identity/byte-validated again before a final status and cleaned on every exit. This prevents ordinary path replacement and modify-then-restore races from mixing verification inputs. It requires temporary disk space equal to the total input size and is lifecycle isolation, not protection against a privileged host mutating private temporary files.
 - `--block-size` tiles both matrix dimensions with fixed row-major traversal, so exact-fallback work does not depend on tile size. `--max-working-bytes` (minimum 4096) bounds the conservative estimate of tile and exact-buffer memory and sets streaming/hash buffer sizes. It does **not** cap process RSS, Python/library overhead, metadata or OS file cache. Header size is separately limited. The certified reference can be slower than BLAS; no throughput advantage is claimed.
@@ -117,7 +131,7 @@ python -m venv /tmp/mergeproof-venv
 /tmp/mergeproof-venv/bin/python scripts/check_installed_artifact.py --wheel dist/mergeproof-0.2.2-py3-none-any.whl --workdir /tmp/mergeproof-installed
 ```
 
-Tests cover hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, cumulative byte/element/read/time budgets, real path replacement and modify-then-restore races, snapshot corruption/cleanup, CLI exit codes, safe outputs, HTML escaping, archive safety/source-byte contracts, installed imports/demo and a genuine PEFT merge at ranks 1/4/8. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.
+Tests cover manifest derivation from real and JSON inventories, literal target/rank/alpha patterns, ambiguity and unsupported-variant rejection, hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation and subtraction regressions, exact-budget exhaustion, cumulative byte/element/read/time budgets, real path replacement and modify-then-restore races, snapshot corruption/cleanup, CLI exit codes, safe outputs, HTML escaping, archive safety/source-byte contracts, installed imports/demo and a genuine PEFT merge at ranks 1/4/8 with generated manifests and wrong-alpha/swapped-target controls. See [implementation evidence](docs/IMPLEMENTATION.md). Real-world user adoption and broad checkpoint benchmarks have not been measured.
 
 Bug reports are most useful with a **tiny self-generated** safetensors reproduction and manifest. Do not upload private model weights. AI-assisted implementation; review the code and contract rather than treating authorship or test counts as a correctness guarantee.
 
@@ -146,7 +160,7 @@ mergeproof verify --base demo/base.safetensors --adapter demo/adapter.safetensor
 Expected: The deliberately doubled update is reported as FAIL and exits 1.
 
 ### Evidence and coverage boundaries
-Evidence includes hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation/subtraction, cumulative byte/element/read/time budgets, descriptor-backed immutable snapshots, malformed metadata rejection, archive safety/source-byte contracts, external installed-wheel provenance, and a genuine PEFT merge at ranks 1/4/8. Coverage is the explicit FP32 standard Linear LoRA equation, not model behavior or formal verification.
+Evidence includes generated-manifest derivation and rejection controls, hand-computed matrices, incorrect scale, swapped same-shaped layers, missing/unused keys, non-target changes, nonfinite values, tile invariance, zero-update ambiguity, exact cancellation/subtraction, cumulative byte/element/read/time budgets, descriptor-backed immutable snapshots, malformed metadata rejection, archive safety/source-byte contracts, external installed-wheel provenance, and a genuine PEFT merge at ranks 1/4/8 with wrong-alpha and swapped-target controls. Coverage is the explicit FP32 standard Linear LoRA equation, not model behavior or formal verification.
 
 ### Support status
 Version 0.2.2 supports Python 3.10+ and single-file FP32 safetensors with standard nonquantized Linear LoRA. The documented route is a source checkout. Maintenance is best-effort with no SLA.
