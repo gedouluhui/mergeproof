@@ -1,15 +1,16 @@
 """Required PEFT integration gate: never silently skips a missing dependency."""
 import json
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 sys.path.insert(0, str(ROOT / 'tests'))
 
-import mergeproof  # noqa: E402
 from peft_case import build_case, missing_dependencies  # noqa: E402
+
+import mergeproof  # noqa: E402
 
 
 def main():
@@ -18,9 +19,9 @@ def main():
         print(json.dumps({'status': 'UNSUPPORTED', 'missing': missing,
                           'detail': 'install the optional integration group: pip install .[peft]'}))
         return 3
-    import torch
     import peft
     import safetensors
+    import torch
     results = []
     failures = []
     for rank in (1, 4, 8):
@@ -30,9 +31,11 @@ def main():
                 failures.append({'rank': rank, 'detail': 'fixture has no nonzero LoRA update'})
                 continue
             statuses = {}
-            for label, merged, manifest in (('good', case['merged'], case['manifest']),
-                                            ('wrong_alpha', case['merged'], case['wrong_manifest']),
-                                            ('unchanged_base', case['unchanged'], case['manifest'])):
+            for label, merged, manifest in (
+                    ('good', case['merged'], case['manifest']),
+                    ('wrong_alpha', case['merged'], case['wrong_manifest']),
+                    ('swapped_target', case['merged'], case['swapped_manifest']),
+                    ('unchanged_base', case['unchanged'], case['manifest'])):
                 report = mergeproof.verify(case['base'], case['adapter'], merged, manifest, block_size=2)
                 statuses[label] = report['status']
                 expected = 'PASS' if label == 'good' else 'FAIL'

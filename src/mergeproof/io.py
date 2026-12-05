@@ -1,15 +1,15 @@
 """Descriptor-backed bounded input capture and safetensors inspection."""
-from dataclasses import dataclass
 import hashlib
 import json
-import math
+import math  # noqa: F401  (patched by dotted path in tests/test_safetensors_reader.py)
 import os
-from pathlib import Path
 import shutil
 import stat
 import struct
 import tempfile
 from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -179,12 +179,12 @@ def snapshot_inputs(paths, chunk_bytes=CHUNK, budget=None, preflight=None):
     paths = dict(paths)
     preflight = dict(preflight or {})
     temporary = tempfile.TemporaryDirectory(prefix='mergeproof-')
-    captured = {}
+    captured: dict[str, CapturedInput] = {}
     descriptors = []
     active = set()
     failure = None
     try:
-        groups = {}
+        groups: dict[tuple[int, int], list[tuple[str, Path, os.stat_result, int]]] = {}
         for label, path in paths.items():
             _check_time(budget)
             if label not in preflight:
@@ -263,7 +263,9 @@ def snapshot_inputs(paths, chunk_bytes=CHUNK, budget=None, preflight=None):
     finally:
         close_error = _close_best_effort(descriptors)
         active.difference_update(descriptors)
-        stray_error = _close_best_effort(list(active))
+        # Stray descriptors are closed best-effort: their close error must not
+        # mask a snapshot failure, so the result is deliberately discarded.
+        _stray_error = _close_best_effort(list(active))
         try:
             temporary.cleanup()
         except BaseException as exc:
@@ -413,7 +415,7 @@ def compare_raw(left, right, left_info, right_info, left_start, right_start,
 
 
 def validate_outputs(outputs, inputs=(), force=False):
-    seen = []
+    seen: list[Path] = []
     protected = [Path(p).resolve() for p in inputs]
     for item in outputs:
         if item is None:
@@ -443,8 +445,8 @@ class PublicationError(ValueError):
 
 
 def _stage_text(path, text):
-    fd, temporary = tempfile.mkstemp(prefix='.mergeproof-stage-', dir=path.parent)
-    temporary = Path(temporary)
+    fd, staged_name = tempfile.mkstemp(prefix='.mergeproof-stage-', dir=path.parent)
+    temporary = Path(staged_name)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
             stream.write(text)
@@ -460,9 +462,9 @@ def _stage_text(path, text):
 
 
 def _backup(path):
-    fd, temporary = tempfile.mkstemp(prefix=f'.mergeproof-recovery-{path.name}-', dir=path.parent)
+    fd, staged_name = tempfile.mkstemp(prefix=f'.mergeproof-recovery-{path.name}-', dir=path.parent)
     os.close(fd)
-    temporary = Path(temporary)
+    temporary = Path(staged_name)
     try:
         shutil.copy2(path, temporary)
         return temporary

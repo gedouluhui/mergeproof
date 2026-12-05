@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import argparse
 import base64
-from collections import Counter
 import configparser
 import csv
-from email.parser import BytesParser
 import hashlib
 import io
-from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import stat
 import sys
 import tarfile
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
 try:
     import tomllib
 except ImportError:  # Python 3.10

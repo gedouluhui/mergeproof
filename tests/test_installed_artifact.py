@@ -1,12 +1,11 @@
 import hashlib
 import json
 import os
-from pathlib import Path
-import site
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.check_installed_artifact import check_installed
 

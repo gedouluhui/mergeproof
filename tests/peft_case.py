@@ -3,6 +3,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import mergeproof.manifest as manifest_module
+
 OPTIONAL = ('torch', 'peft')
 
 
@@ -11,19 +13,29 @@ def missing_dependencies():
 
 
 def build_case(root, rank):
-    """Save base snapshot, adapter and merged safetensors plus explicit manifests."""
+    """Save a genuine two-target PEFT merge, config, generated manifest and controls."""
     import torch
     from peft import LoraConfig, get_peft_model, get_peft_model_state_dict
     from safetensors.numpy import save_file
 
+    class TinyBlock(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.q_proj = torch.nn.Linear(8, 6)
+            self.o_proj = torch.nn.Linear(8, 6)
+
+        def forward(self, value):
+            return self.q_proj(value) + self.o_proj(value)
+
     root = Path(root)
     torch.manual_seed(1000 + rank)
-    model = torch.nn.Sequential(torch.nn.Linear(8, 6), torch.nn.ReLU(), torch.nn.Linear(6, 4))
+    model = TinyBlock()
     with torch.no_grad():
         for parameter in model.parameters():
             parameter.normal_(0., .1)
     base = {name: value.detach().clone() for name, value in model.state_dict().items()}
-    wrapped = get_peft_model(model, LoraConfig(r=rank, lora_alpha=rank, target_modules=['0'],
+    wrapped = get_peft_model(model, LoraConfig(r=rank, lora_alpha=rank,
+                                               target_modules=['q_proj', 'o_proj'],
                                                lora_dropout=0., bias='none'))
     with torch.no_grad():
         for name, parameter in wrapped.named_parameters():
@@ -42,17 +54,25 @@ def build_case(root, rank):
     save_file(as_numpy(adapter), str(root / 'adapter.safetensors'))
     save_file(as_numpy(merged_state), str(root / 'merged.safetensors'))
     save_file(as_numpy(base), str(root / 'unchanged.safetensors'))
+    config = root / 'adapter_config.json'
+    config_data = wrapped.peft_config['default'].to_dict()
+    config_data['target_modules'] = sorted(config_data['target_modules'])
+    config.write_text(json.dumps(config_data), encoding='utf-8')
 
-    a_key = next(name for name in adapter if 'lora_A' in name)
-    b_key = next(name for name in adapter if 'lora_B' in name)
-    update = (merged_state['0.weight'] - base['0.weight']).abs().max().item()
-    spec = {'schema_version': 1, 'variant': 'standard_linear',
-            'targets': [{'base': '0.weight', 'a': a_key, 'b': b_key, 'alpha': rank}]}
-    wrong = {'schema_version': 1, 'variant': 'standard_linear',
-             'targets': [{'base': '0.weight', 'a': a_key, 'b': b_key, 'alpha': 2 * rank}]}
+    spec = manifest_module.build_manifest(config, root / 'base.safetensors', root / 'adapter.safetensors')
+    wrong = json.loads(json.dumps(spec))
+    for target in wrong['targets']:
+        target['alpha'] = 2 * rank
+    swapped = json.loads(json.dumps(spec))
+    swapped['targets'][0]['base'], swapped['targets'][1]['base'] = (
+        swapped['targets'][1]['base'], swapped['targets'][0]['base'])
     (root / 'manifest.json').write_text(json.dumps(spec), encoding='utf-8')
     (root / 'wrong-alpha.json').write_text(json.dumps(wrong), encoding='utf-8')
+    (root / 'swapped-target.json').write_text(json.dumps(swapped), encoding='utf-8')
+    update = max((merged_state[name] - base[name]).abs().max().item()
+                 for name in ('q_proj.weight', 'o_proj.weight'))
     return {'base': root / 'base.safetensors', 'adapter': root / 'adapter.safetensors',
             'merged': root / 'merged.safetensors', 'unchanged': root / 'unchanged.safetensors',
-            'manifest': root / 'manifest.json', 'wrong_manifest': root / 'wrong-alpha.json',
-            'rank': rank, 'a': a_key, 'b': b_key, 'max_update': update}
+            'config': config, 'manifest': root / 'manifest.json', 'wrong_manifest': root / 'wrong-alpha.json',
+            'swapped_manifest': root / 'swapped-target.json',
+            'rank': rank, 'max_update': update}

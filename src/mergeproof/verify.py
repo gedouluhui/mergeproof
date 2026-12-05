@@ -6,19 +6,27 @@ exact rational oracle, so neither cancellation nor a rounded subtraction can
 produce a false PASS. The compensated float reference is reported only as a
 diagnostic and never decides a status.
 """
-from contextlib import ExitStack
-from pathlib import Path
 import os
 import stat
+from contextlib import ExitStack
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 
-from .budget import Budget, BudgetExceeded, DEFAULTS
-from .io import (SnapshotError, SafetensorsReader, _identity, _path_identity, _source_identity,
-                 compare_raw, digest, header, snapshot_inputs)
+from .budget import DEFAULTS, Budget, BudgetExceeded
+from .io import (
+    SafetensorsReader,
+    SnapshotError,
+    _identity,
+    _source_identity,
+    compare_raw,
+    digest,
+    header,
+    snapshot_inputs,
+)
 from .manifest import Unsupported, finite_number, load_manifest
-from .numerics import (MATCH, MISMATCH, UNKNOWN, comparison_bounds, dot_interval,
-                       exact_compare)
+from .numerics import MATCH, MISMATCH, UNKNOWN, comparison_bounds, dot_interval, exact_compare
 
 INDETERMINATE_RULES = frozenset({'unobservable_update', 'unresolved_elements'})
 
@@ -61,7 +69,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
            max_total_elements=DEFAULTS['max_total_elements'],
            max_total_read_bytes=DEFAULTS['max_total_read_bytes'],
            max_seconds=DEFAULTS['max_seconds']):
-    report = {'schema_version': 1, 'tool': 'mergeproof', 'version': '0.2.2',
+    report: dict[str, Any] = {'schema_version': 1, 'tool': 'mergeproof', 'version': '0.2.2',
               'status': 'ERROR', 'inputs': {}, 'config': {}, 'targets': [], 'findings': [],
               'summary': {'targets_checked': 0, 'non_targets_checked': 0, 'exact_terms_used': 0,
                           'certified_elements': 0, 'exact_elements': 0, 'unresolved_elements': 0,
@@ -72,7 +80,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
         report['findings'].append({'rule': rule, 'tensor': tensor, 'detail': detail})
 
     snapshot_stack = ExitStack()
-    original_error = None
+    original_error: BaseException | None = None
     try:
         budget = Budget(max_total_bytes=max_total_bytes, max_total_elements=max_total_elements,
                         max_total_read_bytes=max_total_read_bytes, max_seconds=max_seconds)
@@ -101,7 +109,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
         total_bytes = 0
         preflight = {}
         seen_sources = set()
-        seen_paths = {}
+        seen_paths: dict[str, os.stat_result] = {}
         for label, path in original_paths.items():
             info = Path(path).stat()
             if not stat.S_ISREG(info.st_mode):
@@ -193,7 +201,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
             worst, witness, excesses = None, None, None
             finite, exclusion = True, False
             certified, exact_count, mismatches, unresolved, nonfinite = 0, 0, 0, 0, 0
-            pending = []
+            pending: list[tuple[int, int, Any, Any, float, float]] = []
             for i in range(0, rows, block_size):
                 for j in range(0, cols, block_size):
                     budget.check_time()
@@ -353,7 +361,7 @@ def verify(base, adapter, merged, manifest, *, block_size=128, atol=1e-6, rtol=1
             except Exception as exc:
                 report['status'] = 'ERROR'
                 rule = 'total_budget' if isinstance(exc, BudgetExceeded) else 'snapshot'
-                detail = str(exc) if isinstance(exc, (BudgetExceeded, SnapshotError)) else type(exc).__name__
+                detail = str(exc) if isinstance(exc, BudgetExceeded | SnapshotError) else type(exc).__name__
                 finding(rule, '', detail)
         else:
             # Forward the original exception to the context so cleanup errors
