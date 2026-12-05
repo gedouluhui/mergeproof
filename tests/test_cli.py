@@ -1,17 +1,17 @@
-from contextlib import redirect_stdout
 import hashlib
 import importlib.util
 import io
 import json
-import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
 from unittest import mock
 
-from mergeproof import cli, io as mergeproof_io
+from mergeproof import cli
+from mergeproof import io as mergeproof_io
 
 
 class CLITests(unittest.TestCase):
@@ -248,12 +248,14 @@ class ReportPublicationTests(unittest.TestCase):
                 original_replace = mergeproof_io.os.replace
                 original_link = mergeproof_io.os.link
 
-                def fail_html_replace(source, destination):
+                def fail_html_replace(source, destination, html_path=html_path,
+                                      original_replace=original_replace):
                     if Path(destination) == html_path:
                         raise OSError('injected HTML publication failure')
                     return original_replace(source, destination)
 
-                def fail_html_link(source, destination, *args, **kwargs):
+                def fail_html_link(source, destination, *args, html_path=html_path,
+                                   original_link=original_link, **kwargs):
                     if Path(destination) == html_path:
                         raise OSError('injected HTML publication failure')
                     return original_link(source, destination, *args, **kwargs)

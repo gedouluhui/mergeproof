@@ -1,6 +1,10 @@
 # MergeProof
 
 [![CI](https://github.com/gedouluhui/mergeproof/actions/workflows/ci.yml/badge.svg)](https://github.com/gedouluhui/mergeproof/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/tag/gedouluhui/mergeproof?label=release&sort=semver)](https://github.com/gedouluhui/mergeproof/releases)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://github.com/gedouluhui/mergeproof/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/gedouluhui/mergeproof)](LICENSE)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/mergeproof/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/mergeproof)
 
 **Did your LoRA reach the right weights? Check the artifacts, not just the merge command.**
 

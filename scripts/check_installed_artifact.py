@@ -6,11 +6,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-import sysconfig
+from pathlib import Path
 from urllib.parse import unquote, urlparse
+
 try:
     import tomllib
 except ImportError:

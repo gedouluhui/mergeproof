@@ -10,3 +10,9 @@ artifacts/
 docs/superpowers/
 .env
 *.safetensors
+
+# Local verification virtualenvs
+.venv*/
+
+# Internal planning notes
+.superpowers/

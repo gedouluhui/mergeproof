@@ -1,15 +1,14 @@
 """Optional end-to-end check against a real PEFT merge; explicit runner covers CI."""
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
+from peft_case import build_case, missing_dependencies
 from safetensors.numpy import save_file
 
 import mergeproof
 import mergeproof.manifest as manifest_module
-
-from peft_case import build_case, missing_dependencies
 
 MISSING = missing_dependencies()
 

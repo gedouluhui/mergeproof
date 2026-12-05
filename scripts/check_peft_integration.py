@@ -1,15 +1,16 @@
 """Required PEFT integration gate: never silently skips a missing dependency."""
 import json
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 sys.path.insert(0, str(ROOT / 'tests'))
 
-import mergeproof  # noqa: E402
 from peft_case import build_case, missing_dependencies  # noqa: E402
+
+import mergeproof  # noqa: E402
 
 
 def main():
@@ -18,9 +19,9 @@ def main():
         print(json.dumps({'status': 'UNSUPPORTED', 'missing': missing,
                           'detail': 'install the optional integration group: pip install .[peft]'}))
         return 3
-    import torch
     import peft
     import safetensors
+    import torch
     results = []
     failures = []
     for rank in (1, 4, 8):

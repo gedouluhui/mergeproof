@@ -1,10 +1,10 @@
 """Manifest generation from PEFT configuration and real tensor inventories."""
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 from safetensors.numpy import save_file
@@ -106,12 +106,18 @@ class ManifestGenerationTests(unittest.TestCase):
             manifest_module.build_manifest(config, base, adapter)
 
     def test_rejects_transposed_weight_storage(self):
+        # PEFT stores fan_in_fan_out weights as (in_features, out_features) and
+        # applies W - (B A)^T, so a manifest that says W - W_base ~ (alpha/r) B A
+        # describes a different update. These shapes are deliberately
+        # self-consistent under the transposed reading (base [16, 12], A [2, 12],
+        # B [16, 2]), so the dimension checks alone accept them; only the explicit
+        # fan_in_fan_out rejection stands between this config and a wrong manifest.
         base = self.write_json('base.json', {
             'model.q_proj.weight': {'dtype': 'F32', 'shape': [16, 12]},
         })
         adapter = self.write_json('adapter.json', {
-            'base_model.model.q_proj.lora_A.weight': {'dtype': 'F32', 'shape': [2, 16]},
-            'base_model.model.q_proj.lora_B.weight': {'dtype': 'F32', 'shape': [12, 2]},
+            'base_model.model.q_proj.lora_A.weight': {'dtype': 'F32', 'shape': [2, 12]},
+            'base_model.model.q_proj.lora_B.weight': {'dtype': 'F32', 'shape': [16, 2]},
         })
         config = self.write_json('adapter_config.json', {
             'r': 2, 'lora_alpha': 2, 'target_modules': ['q_proj'],

@@ -1,8 +1,8 @@
 """Small public CLI, with no remote services or credential requirements."""
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from .budget import DEFAULTS
 from .io import PublicationError, atomic_write, publish_reports, validate_outputs

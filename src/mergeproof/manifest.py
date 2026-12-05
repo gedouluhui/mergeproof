@@ -1,8 +1,8 @@
 """The intentionally narrow, explicit merge contract."""
 import json
 import math
-from pathlib import Path
 import re
+from pathlib import Path
 
 
 class Unsupported(ValueError):
@@ -64,7 +64,8 @@ def load_manifest(path, budget=None):
     targets = data['targets']
     if not isinstance(targets, list) or not 1 <= len(targets) <= 10000:
         raise ValueError('manifest needs 1..10000 targets')
-    bases, used = set(), set()
+    bases: set[str] = set()
+    used: set[str] = set()
     for target in targets:
         if not isinstance(target, dict) or set(target) != {'base', 'a', 'b', 'alpha'}:
             raise ValueError('each target needs exactly base, a, b, alpha')
@@ -173,7 +174,7 @@ def build_manifest(config_path, base_inventory, adapter_inventory):
         raise ValueError('r must be a positive integer')
     alpha = config.get('lora_alpha')
     finite_number(alpha, 'lora_alpha', positive=True)
-    pairs = {}
+    pairs: dict[tuple[str, str], dict[str, str]] = {}
     for key, info in adapter.items():
         match = _ADAPTER_KEY.fullmatch(key)
         if match is None:
