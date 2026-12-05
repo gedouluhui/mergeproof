@@ -2,10 +2,24 @@ import re
 import unittest
 from pathlib import Path
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def project_version() -> str:
+    return tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
+
 
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
-        self.workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        self.workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+        version = project_version()
+        self.wheel = f'mergeproof-{version}-py3-none-any.whl'
+        self.sdist = f'mergeproof-{version}.tar.gz'
 
     def test_release_tags_run_the_same_ci_gates(self):
         trigger = re.search(r'^on:\s*(.*(?:\n[ \t]+.*)*)', self.workflow, re.MULTILINE)
@@ -20,15 +34,15 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertNotIn('*.whl', command)
                 self.assertNotIn('*.tar.gz', command)
-                self.assertIn('mergeproof-0.2.2-py3-none-any.whl', command)
+                self.assertIn(self.wheel, command)
                 if 'check_distribution.py' in command:
-                    self.assertIn('mergeproof-0.2.2.tar.gz', command)
+                    self.assertIn(self.sdist, command)
 
     def test_installed_venv_and_workdir_are_external_with_clean_pythonpath(self):
         self.assertIn('$RUNNER_TEMP/mergeproof-venv', self.workflow)
         self.assertNotIn('.artifact-venv', self.workflow)
         self.assertIn('unset PYTHONPATH', self.workflow)
-        self.assertIn('--wheel dist/mergeproof-0.2.2-py3-none-any.whl', self.workflow)
+        self.assertIn(f'--wheel dist/{self.wheel}', self.workflow)
         self.assertIn('--workdir "$RUNNER_TEMP/mergeproof-installed"', self.workflow)
 
 
