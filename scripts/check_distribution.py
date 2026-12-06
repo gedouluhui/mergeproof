@@ -249,6 +249,9 @@ def check_archives(sdist, wheel, checkout):
     required = {path.relative_to(checkout).as_posix(): path.read_bytes()
                 for folder in ('src', 'tests', 'scripts')
                 for path in (checkout / folder).rglob('*.py')}
+    # py.typed is what makes the shipped annotations visible to downstream type
+    # checkers, so its presence is part of the contract rather than an optional extra.
+    required['src/mergeproof/py.typed'] = (checkout / 'src/mergeproof/py.typed').read_bytes()
     required.update({name: (checkout / name).read_bytes() for name in REQUIRED_DOCS})
     for name, expected in required.items():
         if name not in source:
