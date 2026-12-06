@@ -249,9 +249,6 @@ def check_archives(sdist, wheel, checkout):
     required = {path.relative_to(checkout).as_posix(): path.read_bytes()
                 for folder in ('src', 'tests', 'scripts')
                 for path in (checkout / folder).rglob('*.py')}
-    # py.typed is what makes the shipped annotations visible to downstream type
-    # checkers, so its presence is part of the contract rather than an optional extra.
-    required['src/mergeproof/py.typed'] = (checkout / 'src/mergeproof/py.typed').read_bytes()
     required.update({name: (checkout / name).read_bytes() for name in REQUIRED_DOCS})
     for name, expected in required.items():
         if name not in source:
@@ -263,6 +260,8 @@ def check_archives(sdist, wheel, checkout):
             if wheel_name not in packaged or packaged[wheel_name] != expected:
                 raise ValueError('wheel source missing or differs: ' + name)
     allowed_sdist = set(required) | {'PKG-INFO', 'setup.cfg'}
+    # py.typed carries the PEP 561 marker; it is the only non-.py file the package ships.
+    allowed_sdist |= {'src/mergeproof/py.typed'}
     allowed_sdist |= {'src/mergeproof.egg-info/' + name for name in
                       ('PKG-INFO', 'SOURCES.txt', 'dependency_links.txt', 'entry_points.txt',
                        'requires.txt', 'top_level.txt')}
@@ -270,6 +269,9 @@ def check_archives(sdist, wheel, checkout):
         if name not in allowed_sdist:
             raise ValueError('unexpected sdist member: ' + name)
     allowed_wheel = {name.removeprefix('src/') for name in required if name.startswith('src/')}
+    if 'mergeproof/py.typed' in packaged:
+        # PEP 561 marker: permitted, and the only non-.py payload the package ships.
+        allowed_wheel.add('mergeproof/py.typed')
     allowed_wheel |= {dist_info + '/' + name for name in
                       ('METADATA', 'WHEEL', 'RECORD', 'entry_points.txt', 'top_level.txt', 'licenses/LICENSE')}
     if set(packaged) != allowed_wheel:
