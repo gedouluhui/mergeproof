@@ -5,8 +5,8 @@ in binary64 (at most 48 significand bits; no binary64 under/overflow). All later
 operations used for certification are outward-rounded. Diagnostic approximations
 must never substitute for the masks returned here.
 """
-from fractions import Fraction
 import math
+from fractions import Fraction
 
 import numpy as np
 

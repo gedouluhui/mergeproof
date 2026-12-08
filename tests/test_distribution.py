@@ -6,13 +6,13 @@ import importlib.util
 import io
 import runpy
 import sys
-import tempfile
 import tarfile
+import tempfile
 import unittest
 import warnings
 import zipfile
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 try:
     import tomllib
@@ -31,7 +31,7 @@ class DistributionTests(unittest.TestCase):
             'src/mergeproof/__init__.py': b'VALUE = 1\n',
             'tests/test_verify.py': b'# test\n',
             'scripts/check_docs.py': b'# docs\n',
-            'README.md': '# 项目\n'.encode('utf-8'),
+            'README.md': '# 项目\n'.encode(),
             'pyproject.toml': (b'[project]\nname = "mergeproof"\nversion = "0.2.0"\n'
                                b'requires-python = ">=3.10"\ndependencies = ["numpy>=1.26", "safetensors>=0.4.5", "tomli>=2; python_version < \'3.11\'"]\n'
                                b'[project.optional-dependencies]\npeft = ["torch>=2.2", "peft>=0.11"]\n'),
@@ -82,7 +82,9 @@ class DistributionTests(unittest.TestCase):
         sdist = self.sdist(self.source_members())
         self.assertEqual(check_archives(sdist, wheel, self.root), 15)
 
-    def valid_metadata(self, version='0.2.0', body='# 项目\n'.encode('utf-8')):
+    def valid_metadata(self, version='0.2.0', body=None):
+        if body is None:
+            body = '# 项目\n'.encode()
         return (b'Metadata-Version: 2.1\nName: mergeproof\nVersion: ' + version.encode('ascii') +
                 b'\nSummary: Test\nRequires-Python: >=3.10\nRequires-Dist: numpy>=1.26\n'
                 b'Requires-Dist: safetensors>=0.4.5\nRequires-Dist: tomli>=2; python_version < "3.11"\n'
@@ -109,8 +111,10 @@ class DistributionTests(unittest.TestCase):
                    for name, value in self.valid_wheel_members() if not name.endswith('/RECORD')]
         return self.with_record(members)
 
-    def valid_wheel_members(self, body='# 项目\n'.encode('utf-8'), metadata=None,
+    def valid_wheel_members(self, body=None, metadata=None,
                             wheel_metadata=None, dist_info='mergeproof-0.2.0.dist-info'):
+        if body is None:
+            body = '# 项目\n'.encode()
         metadata = self.valid_metadata(body=body) if metadata is None else metadata
         wheel_metadata = self.valid_wheel_metadata() if wheel_metadata is None else wheel_metadata
         entry = b'[console_scripts]\nmergeproof = mergeproof.cli:main\n'
@@ -413,7 +417,6 @@ class DistributionTests(unittest.TestCase):
                 ('mergeproof/__init__.py', self.files['src/mergeproof/__init__.py'])]), self.root)
 
     def test_duplicate_traversal_and_private_members_rejected(self):
-        good = [('mergeproof/__init__.py', b'x')]
         for members in ([('mergeproof/__init__.py', b'x'), ('mergeproof/__init__.py', b'y')],
                         [('../escape.py', b'x')], [('/absolute.py', b'x')],
                         [('.superpowers/private.md', b'x')], [('artifacts/local.whl', b'x')]):

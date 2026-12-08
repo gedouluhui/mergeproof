@@ -1,14 +1,15 @@
 """Independent rational oracles for interval enclosure and certified decisions."""
-from fractions import Fraction
 import importlib.util
 import inspect
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from fractions import Fraction
+from pathlib import Path
 
 import numpy as np
 from safetensors.numpy import save_file
+
 from mergeproof import verify
 
 

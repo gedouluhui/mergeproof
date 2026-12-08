@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mergeproof"
-version = "0.2.2"
-description = "Independent, tiled verification of explicitly declared LoRA merge artifacts"
+version = "0.3.0"
+description = "Prove a PEFT/LoRA merge applied the declared update to the right tensors"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -17,7 +17,7 @@ classifiers = ["Programming Language :: Python :: 3", "Topic :: Scientific/Engin
 peft = ["torch>=2.2", "peft>=0.11"]
 
 [project.urls]
-Homepage = "https://github.com/gedouluhui/mergeproof/releases/tag/v0.2.2"
+Homepage = "https://github.com/gedouluhui/mergeproof/releases/tag/v0.3.0"
 Documentation = "https://github.com/gedouluhui/mergeproof/blob/main/README.md"
 Issues = "https://github.com/gedouluhui/mergeproof/issues"
 
@@ -26,3 +26,37 @@ mergeproof = "mergeproof.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+mergeproof = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src"]
+exclude = [".venv", ".venv-verify", ".venv-*", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+# E701/E702 are pure layout preferences about one-line `if x: return y` statements.
+# They are not enforced by large projects either, and rewriting them would bury the
+# real review signal under cosmetic churn.
+ignore = ["E701", "E702"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mergeproof"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+check_untyped_defs = true
+ignore_missing_imports = true
+show_error_codes = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

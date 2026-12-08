@@ -18,8 +18,8 @@ class BudgetExceeded(ValueError):
 
 class Budget:
     def __init__(self, **limits):
-        self.limits = {}
-        for name, default in DEFAULTS.items():
+        self.limits: dict[str, float | int] = {}
+        for name in DEFAULTS:
             value = limits[name]
             if name == 'max_seconds':
                 if type(value) not in (int, float) or not math.isfinite(value) or not 0 < value <= 86400:

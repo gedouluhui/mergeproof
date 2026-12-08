@@ -1,9 +1,9 @@
-from contextlib import contextmanager
 import importlib
 import json
 import os
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -56,7 +56,6 @@ class InputRaceTests(unittest.TestCase):
         self.assertNotIn(str(self.root), json.dumps(report))
 
     def test_modify_then_restore_during_capture_is_not_pass(self):
-        verify_module = importlib.import_module('mergeproof.verify')
         io_module = importlib.import_module('mergeproof.io')
         original = io_module._digest_stream
         changed = []
@@ -146,7 +145,6 @@ class InputRaceTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'Windows denies replacing an open snapshot; descriptor retention is checked on POSIX')
     def test_snapshot_replace_then_restore_fails_closed(self):
-        io_module = importlib.import_module('mergeproof.io')
         verify_module = importlib.import_module('mergeproof.verify')
         original = verify_module.header
         replaced = []
@@ -288,6 +286,7 @@ class InputRaceTests(unittest.TestCase):
 
     def test_copy_source_cap_prevents_post_open_growth_from_expanding_snapshot(self):
         from io import BytesIO
+
         from mergeproof.budget import Budget
         from mergeproof.io import _copy_source
 
@@ -320,7 +319,6 @@ class InputRaceTests(unittest.TestCase):
         self.assertIn('snapshot', {f['rule'] for f in report['findings']})
 
     def test_non_target_comparison_checks_time_on_every_chunk(self):
-        io_module = importlib.import_module('mergeproof.io')
         verify_module = importlib.import_module('mergeproof.verify')
         original = verify_module.compare_raw
         calls = []

@@ -1,8 +1,8 @@
-from contextlib import contextmanager
 import importlib
 import json
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest import mock
 
@@ -108,7 +108,7 @@ class TotalBudgetTests(unittest.TestCase):
         original_close = __import__('mergeproof.io', fromlist=['_close_best_effort'])._close_best_effort
 
         def close_failure(fds):
-            error = original_close(fds)
+            original_close(fds)
             return OSError('cleanup failed')
 
         with mock.patch('mergeproof.io._close_best_effort', side_effect=close_failure):
