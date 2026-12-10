@@ -1,5 +1,5 @@
 """Independent, explicit LoRA merge artifact checks."""
+from ._version import __version__
 from .verify import verify
 
-__version__ = '0.3.0'
 __all__ = ['verify', '__version__']

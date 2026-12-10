@@ -23,8 +23,15 @@ class VersionTests(unittest.TestCase):
         project = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']
         self.assertEqual(
             mergeproof.__version__, project['version'],
-            'bump src/mergeproof/__init__.py together with pyproject.toml',
+            'bump src/mergeproof/_version.py together with pyproject.toml',
         )
+
+    def test_reports_carry_the_package_version(self):
+        from mergeproof.verify import verify
+
+        report = verify(base=None, adapter=None, merged=None, manifest=None)
+        self.assertEqual(report['version'], mergeproof.__version__,
+                         'a report must not claim a version the package does not have')
 
 
 if __name__ == '__main__':

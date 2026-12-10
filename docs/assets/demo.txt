@@ -1,0 +1,7 @@
+$ mergeproof demo --output demo
+{"good": "PASS", "bad": "FAIL"}
+# exit 0: a good merge and a deliberately broken one
+
+$ mergeproof verify --base demo/base.safetensors --adapter demo/adapter.safetensors --merged demo/bad.safetensors --manifest demo/manifest.json --json bad-report.json > verify.log 2>&1
+# exit 1: the broken artifact is refused; bad-report.json holds the finding
+
