@@ -6,12 +6,11 @@
 [![License](https://img.shields.io/github/license/gedouluhui/mergeproof)](LICENSE)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/gedouluhui/mergeproof/badge)](https://securityscorecards.dev/viewer/?uri=github.com/gedouluhui/mergeproof)
 
+**Did your LoRA reach the right weights? Check the artifacts, not just the merge command.**
 
 ![Recorded terminal session](docs/assets/demo.svg)
 
 *The demo builds a good merge and a deliberately broken one. Re-running `verify` on the broken artifact against the same manifest exits 1; the report is written to disk rather than buried in the terminal. Paths shortened; every other character is the recorded output. Raw transcript: [docs/assets/demo.txt](docs/assets/demo.txt).*
-
-**Did your LoRA reach the right weights? Check the artifacts, not just the merge command.**
 
 MergeProof compares a local base checkpoint, a standard Linear LoRA adapter and a merged checkpoint against an explicit tensor mapping. It checks every declared target and verifies that non-target tensor bytes did not change.
 
